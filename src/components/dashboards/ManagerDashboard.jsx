@@ -11,16 +11,18 @@ export default function ManagerDashboard() {
   const [topPerformer, setTopPerformer] = useState(null);
   const [teamIds, setTeamIds] = useState([]);
   const [teamMembers, setTeamMembers] = useState([]);
+  const [tierFilter, setTierFilter] = useState('P1');
 
   useEffect(() => {
     async function load() {
       const { data: subs } = await supabase.rpc('get_subordinate_ids', { manager_user_id: user.id });
       const subIds = [user.id, ...(subs || []).map(s => s.user_id)];
       setTeamIds(subIds);
+      let tierAccountIds = null; if (tierFilter) { const { data: tierAccRows } = await supabase.from('accounts').select('id').eq('tier', tierFilter).in('owner_id', subIds); tierAccountIds = (tierAccRows||[]).map(a=>a.id); }
 
       const [{ data: hierarchy }, { data: allContacts }, { data: acts }] = await Promise.all([
         supabase.from('org_hierarchy').select('*').in('user_id', subIds),
-        (async()=>{const a=[];let o=0;for(;;){const{data:d}=await supabase.from('contacts').select('*').in('owner_id',subIds).range(o,o+999);if(!d?.length)break;a.push(...d);if(d.length<1000)break;o+=1000;}return{data:a};})(),
+        (async()=>{const a=[];let o=0;for(;;){let cq=supabase.from('contacts').select('*').in('owner_id',subIds);if(tierAccountIds)cq=cq.in('account_id',tierAccountIds.length?tierAccountIds:['00000000-0000-0000-0000-000000000000']);const{data:d}=await cq.range(o,o+999);if(!d?.length)break;a.push(...d);if(d.length<1000)break;o+=1000;}return{data:a};})(),
         supabase.from('activity_log')
           .select('*, contacts(full_name,company), org_hierarchy!actor_id(full_name,role)')
           .in('actor_id', subIds)
@@ -68,13 +70,14 @@ export default function ManagerDashboard() {
       setTopPerformer(sdrStats[0] || null);
     }
     load();
-  }, [user.id]);
+  }, [user.id, tierFilter]);
 
   return (
     <div style={{ padding: 24 }}>
       <div style={{ marginBottom: 20 }}>
         <h1 style={{ fontSize: 20, fontWeight: 600, color: '#111', margin: 0 }}>Sub-Admin dashboard</h1>
         <p style={{ fontSize: 13, color: '#888', margin: '3px 0 0' }}>{profile?.full_name} · {profile?.region}</p>
+        <button onClick={() => setTierFilter(tierFilter === 'P1' ? 'P2' : 'P1')} style={{ marginTop: 10, padding: '6px 14px', borderRadius: 8, border: '0.5px solid #e8e8e4', background: tierFilter === 'P1' ? '#111' : '#fff', color: tierFilter === 'P1' ? '#fff' : '#111', fontSize: 12, fontWeight: 600, cursor: 'pointer' }}>Showing: {tierFilter} accounts (click to toggle)</button>
       </div>
 
       <EmailMetricsPanel ownIds={[user.id]} teamMembers={teamMembers} showToggle defaultView="team" />
