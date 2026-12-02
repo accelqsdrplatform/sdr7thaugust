@@ -97,7 +97,7 @@ function formatDateShort(d) {
 export default function FollowUps() {
   const { user, profile } = useAuth();
   const canViewAll = ['admin','sub-admin'].includes(profile?.role);
-  const [viewAll, setViewAll] = useState(false);
+  const [viewAll, setViewAll] = useState(false); const [tierFilter, setTierFilter] = useState('P1');
   const [capWarnings, setCapWarnings] = useState([]); // [{ email, sentToday, cap }]
   const navigate = useNavigate();
 
@@ -160,7 +160,7 @@ export default function FollowUps() {
   const [selectedStyleId, setSelectedStyleId] = useState(() => localStorage.getItem('sdr_writing_style_id') || '');
   const autoGenRanRef = useRef(false);
 
-  useEffect(() => { fetchData(); }, [viewAll]);
+  useEffect(() => { fetchData(); }, [viewAll, tierFilter]);
 
   useEffect(() => {
     async function loadWritingStyles() {
@@ -213,15 +213,15 @@ export default function FollowUps() {
     // prioritize, not page through it), but an explicit cap stops it from ever
     // silently truncating past Supabase's default 1000-row return limit as the
     // org's contact volume grows. 2000 is far beyond any single queue today.
-    const QUEUE_LIMIT = 2000;
-    let cQuery = supabase.from('contacts').select('*');
+    const QUEUE_LIMIT = 2000; let tierAccountIds = null; if (tierFilter) { let tQuery = supabase.from('accounts').select('id').eq('tier', tierFilter); if (!viewAll||!canViewAll) tQuery = tQuery.eq('owner_id', user.id); const { data: tierAccRows } = await tQuery; tierAccountIds = (tierAccRows||[]).map(a=>a.id); }
+    let cQuery = supabase.from('contacts').select('*'); if (tierAccountIds) cQuery = cQuery.in('account_id', tierAccountIds.length ? tierAccountIds : ['00000000-0000-0000-0000-000000000000']);
     if (!viewAll||!canViewAll) cQuery=cQuery.eq('owner_id',user.id);
     cQuery=cQuery
       .or('status.in.(F1,F2,F3,F4,F5),and(status.eq.Fresh,next_followup.not.is.null)')
       .or('bounced.is.null,bounced.eq.false')
       .order('last_contacted',{ascending:false,nullsFirst:false})
       .limit(QUEUE_LIMIT);
-    let aQuery = supabase.from('accounts').select('id,name,industry,research,testing_tools,enterprise_apps,saas_apps,employee_count,revenue_millions').limit(QUEUE_LIMIT);
+    let aQuery = supabase.from('accounts').select('id,name,industry,research,testing_tools,enterprise_apps,saas_apps,employee_count,revenue_millions').limit(QUEUE_LIMIT); if (tierAccountIds) aQuery = aQuery.in('id', tierAccountIds.length ? tierAccountIds : ['00000000-0000-0000-0000-000000000000']);
     if (!viewAll||!canViewAll) aQuery=aQuery.eq('owner_id',user.id);
     const [cRes,aRes,lRes]=await Promise.all([
       cQuery, aQuery,
@@ -231,7 +231,7 @@ export default function FollowUps() {
     ]);
     let rows=cRes.data;
     if (cRes.error||!rows) {
-      let fb=supabase.from('contacts').select('*');
+      let fb=supabase.from('contacts').select('*'); if (tierAccountIds) fb = fb.in('account_id', tierAccountIds.length ? tierAccountIds : ['00000000-0000-0000-0000-000000000000']);
       if (!viewAll||!canViewAll) fb=fb.eq('owner_id',user.id);
       const fbRes=await fb.in('status',ALL_STAGES).or('bounced.is.null,bounced.eq.false').order('last_contacted',{ascending:false,nullsFirst:false}).limit(QUEUE_LIMIT);
       rows=(fbRes.data||[]).filter(c=>c.status!=='Fresh'||(c.status==='Fresh'&&c.next_followup));
@@ -700,6 +700,7 @@ export default function FollowUps() {
                   {viewAll?'Team':'View all'}
                 </button>
               )}
+              <button onClick={() => setTierFilter(t => t === 'P1' ? 'P2' : 'P1')} style={{ padding: '3px 10px', borderRadius: 20, border: '1.5px solid #e0e0e0', marginLeft: 6, fontSize: 11, fontWeight: 600, cursor: 'pointer', background: tierFilter === 'P1' ? '#111' : '#fff', color: tierFilter === 'P1' ? '#fff' : '#555' }}>{tierFilter}</button>
             </div>
             <p style={{fontSize:12,color:'#6b7280',margin:'2px 0 0'}}>Fresh to F5 — draft, review, mark sent</p>
           </div>
