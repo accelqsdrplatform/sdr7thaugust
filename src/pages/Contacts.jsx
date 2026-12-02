@@ -1296,6 +1296,7 @@ const CONTACT_FIELDS = [
   { key: '_website',      label: 'Account: Website' },
   { key: '_revenue',      label: 'Account: Revenue ($M)' },
   { key: '_employees',    label: 'Account: Employees' },
+  { key: '_tier',         label: 'Account: Tier (P1/P2)' },
 ];
 
 const PITCH_TYPE_VALUES = new Set([
@@ -1348,7 +1349,16 @@ const FIELD_GUESS = [
   { field: '_website',      keys: ['website','company_website','url','domain'] },
   { field: '_revenue',      keys: ['revenue','revenue_millions','annual_revenue'] },
   { field: '_employees',    keys: ['employees','employee_count','company_size','headcount'] },
+  { field: '_tier',          keys: ['tier','priority','p1_p2','priority_tier','account_tier'] },
 ];
+
+function normalizeTier(val) {
+  if (!val) return null;
+  const v = String(val).trim().toLowerCase().replace(/[\s_-]/g, '');
+  if (['p1','1','priority1','tier1','high','hot'].includes(v)) return 'P1';
+  if (['p2','2','priority2','tier2','low','warm'].includes(v)) return 'P2';
+  return null;
+}
 
 function UploadCSV({ userId, onDone }) {
   const [step, setStep]          = useState('idle'); // idle | mapping | reviewing | importing | done
@@ -1745,6 +1755,7 @@ function UploadCSV({ userId, onDone }) {
 
     const links = {};      // companyName -> { id, name } — confident match, linked automatically
     const newCoList = [];  // genuinely new, or an uncertain fuzzy match that needs a human call
+    const tierUpdates = []; // existing accounts whose CSV row named a tier (P1/P2) to apply
 
     uniqueCompanies.forEach(name => {
       const sample = rows.find(r => r.company === name) || {};
@@ -1760,6 +1771,8 @@ function UploadCSV({ userId, onDone }) {
 
       if (match) {
         links[name] = { id: match.id, name: match.name };
+        const existingTier = normalizeTier(sample._tier);
+        if (existingTier) tierUpdates.push({ id: match.id, tier: existingTier });
         return;
       }
 
@@ -1777,10 +1790,14 @@ function UploadCSV({ userId, onDone }) {
         website:             sample._website || '',
         revenue_millions:    sample._revenue || '',
         employees:           sample._employees || '',
+        tier:                normalizeTier(sample._tier) || null,
         possibleMatch:       fuzzy ? { id: fuzzy.id, name: fuzzy.name } : null,
       });
     });
 
+    if (tierUpdates.length > 0) {
+      await Promise.all(tierUpdates.map(u => supabase.from('accounts').update({ tier: u.tier }).eq('id', u.id)));
+    }
     setResolvedLinks(links);
     setNewCompanies(newCoList);
     if (newCoList.length > 0) {
@@ -1837,7 +1854,7 @@ function UploadCSV({ userId, onDone }) {
     // rep chose to reconcile against an existing contact (in the duplicate
     // review step) carry _updateContactId — those become an upsert keyed on
     // id, which updates the existing row instead of creating a new one.
-    const contactRows = rows.map(({ _industry, _country, _website, _revenue, _employees, _contact_note, _company_note, _dupeKey, _updateContactId, ...rest }) => ({
+    const contactRows = rows.map(({ _industry, _country, _website, _revenue, _employees, _tier, _contact_note, _company_note, _dupeKey, _updateContactId, ...rest }) => ({
       ...rest,
       account_id: accountMap[rest.company] || null,
       source: 'csv_import',
@@ -1955,12 +1972,12 @@ function UploadCSV({ userId, onDone }) {
         if ((companyChoice[c.name] || 'link') === 'link') {
           existingAccounts.push({ id: c.possibleMatch.id, name: c.name });
         } else {
-          toCreate.push({ name: c.name, owner_id: userId, industry: c.industry || null, country: c.country || null, website: c.website || null, revenue_millions: toNumericOrNull(c.revenue_millions), employees: c.employees || null });
+          toCreate.push({ name: c.name, owner_id: userId, industry: c.industry || null, country: c.country || null, website: c.website || null, revenue_millions: toNumericOrNull(c.revenue_millions), employees: c.employees || null, tier: c.tier || null });
         }
         return;
       }
       if (selectedNew.has(c.name)) {
-        toCreate.push({ name: c.name, owner_id: userId, industry: c.industry || null, country: c.country || null, website: c.website || null, revenue_millions: toNumericOrNull(c.revenue_millions), employees: c.employees || null });
+        toCreate.push({ name: c.name, owner_id: userId, industry: c.industry || null, country: c.country || null, website: c.website || null, revenue_millions: toNumericOrNull(c.revenue_millions), employees: c.employees || null, tier: c.tier || null });
       }
     });
 
