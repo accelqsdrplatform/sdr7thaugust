@@ -25,12 +25,12 @@ export default function SDRDashboard() {
   const navigate = useNavigate();
   const [contacts, setContacts] = useState([]);
   const [activity, setActivity] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(true); const [tierFilter, setTierFilter] = useState('P1');
 
   useEffect(() => {
-    async function load() {
+    async function load() { let tierAccountIds = null; if (tierFilter) { const { data: tAcc } = await supabase.from('accounts').select('id').eq('tier', tierFilter).eq('owner_id', user.id); tierAccountIds = (tAcc||[]).map(a=>a.id); }
       const [{ data: c }, { data: acts }] = await Promise.all([
-        (async()=>{const a=[];let o=0;for(;;){const{data:d}=await supabase.from('contacts').select('*').eq('owner_id',user.id).range(o,o+999);if(!d?.length)break;a.push(...d);if(d.length<1000)break;o+=1000;}return{data:a};})(),
+        (async()=>{const a=[];let o=0;for(;;){let q=supabase.from('contacts').select('*').eq('owner_id',user.id);if(tierAccountIds)q=q.in('account_id',tierAccountIds.length?tierAccountIds:['00000000-0000-0000-0000-000000000000']);const{data:d}=await q.range(o,o+999);if(!d?.length)break;a.push(...d);if(d.length<1000)break;o+=1000;}return{data:a};})(),
         supabase.from('activity_log')
           .select('*, contacts(full_name,company)')
           .eq('actor_id', user.id)
@@ -42,7 +42,7 @@ export default function SDRDashboard() {
       setLoading(false);
     }
     load();
-  }, [user.id]);
+  }, [user.id, tierFilter]);
 
   const active = contacts.filter(c => !c.bounced && c.status !== 'bounced' && c.status !== 'unsubscribed');
   const pipeline = {};
@@ -68,6 +68,7 @@ export default function SDRDashboard() {
           Good day, {profile?.full_name?.split(' ')[0] || 'there'} 👋
         </h1>
         <p style={{ fontSize: 13, color: '#888', margin: '3px 0 0' }}>Your outreach summary</p>
+        <button onClick={() => setTierFilter(t => t === 'P1' ? 'P2' : 'P1')} style={{ padding: '3px 10px', borderRadius: 20, border: '1.5px solid #e0e0e0', fontSize: 11, fontWeight: 600, cursor: 'pointer', background: tierFilter === 'P1' ? '#111' : '#fff', color: tierFilter === 'P1' ? '#fff' : '#555', marginTop: 8 }}>{tierFilter}</button>
       </div>
 
       <EmailMetricsPanel ownIds={[user.id]} />
