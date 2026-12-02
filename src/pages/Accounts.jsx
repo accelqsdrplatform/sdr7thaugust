@@ -1945,6 +1945,7 @@ if (r.employee_count_range && !data.employee_count) updates.employee_count = r.e
             </div>
           </div>
           <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexShrink: 0, flexWrap: 'wrap' }}>
+            <button onClick={() => patch({ tier: data.tier === 'P1' ? 'P2' : 'P1' })} title="Click to toggle priority tier" style={{ padding: '6px 14px', borderRadius: 8, border: 'none', cursor: 'pointer', fontWeight: 700, fontSize: 13, background: data.tier === 'P2' ? '#fef3c7' : '#111', color: data.tier === 'P2' ? '#92400e' : '#fff' }}>{data.tier || 'P1'}</button>
             <button onClick={() => setShowScoreBreakdown(true)} title="Score breakdown" style={{
               display: 'flex', alignItems: 'center', gap: 6, padding: '6px 14px', borderRadius: 8,
               background: sc.bg, color: sc.color, border: 'none', cursor: 'pointer', fontWeight: 700, fontSize: 14,
