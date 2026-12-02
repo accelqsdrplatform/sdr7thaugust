@@ -12,15 +12,17 @@ export default function DirectorDashboard() {
   const [teamMembers, setTeamMembers] = useState([]);
   const [sdrList, setSdrList] = useState([]);
   const [dateRange, setDateRange] = useState(() => ({ start: new Date(Date.now() - 7 * 86400000), end: new Date() }));
+  const [tierFilter, setTierFilter] = useState('P1');
 
   useEffect(() => {
     async function load() {
+      let tierAccountIds = null; if (tierFilter) { const { data: tierAccRows } = await supabase.from('accounts').select('id').eq('tier', tierFilter); tierAccountIds = (tierAccRows||[]).map(a=>a.id); }
       // Org-wide counts use Postgres head-counts instead of pulling every
       // contact row into the browser -- at 10 lakh+ contacts, downloading
       // and filtering the whole table client-side would be slow and
       // memory-heavy on every dashboard load.
       async function countContacts(build) {
-        const { count } = await build(supabase.from('contacts').select('*', { count: 'exact', head: true }));
+        let bq = build(supabase.from('contacts').select('*', { count: 'exact', head: true })); if (tierAccountIds) bq = bq.in('account_id', tierAccountIds.length ? tierAccountIds : ['00000000-0000-0000-0000-000000000000']); const { count } = await bq;
         return count || 0;
       }
 
@@ -61,7 +63,7 @@ export default function DirectorDashboard() {
       setSdrList(sdrs);
     }
     load();
-  }, []);
+  }, [tierFilter]);
 
   async function loadLeaderboard(sdrs, ids, range) {
     if (!ids.length || !range) { setLeaderboard([]); return; }
@@ -69,6 +71,7 @@ export default function DirectorDashboard() {
       ids,
       start_ts: range.start.toISOString(),
       end_ts: range.end.toISOString(),
+      p_tier: tierFilter,
     });
     const statsByOwner = Object.fromEntries((statsRows || []).map(r => [r.owner_id, r]));
     const blank = {
@@ -113,7 +116,7 @@ export default function DirectorDashboard() {
   useEffect(() => {
     const ids = sdrList.map(s => s.user_id);
     loadLeaderboard(sdrList, ids, dateRange);
-  }, [sdrList, dateRange && dateRange.start && dateRange.start.getTime(), dateRange && dateRange.end && dateRange.end.getTime()]);
+  }, [sdrList, tierFilter, dateRange && dateRange.start && dateRange.start.getTime(), dateRange && dateRange.end && dateRange.end.getTime()]);
 
   const replyRate = stats.total ? Math.round((stats.replies / stats.total) * 100) : 0;
 
@@ -122,6 +125,7 @@ export default function DirectorDashboard() {
       <div style={{ marginBottom: 20 }}>
         <h1 style={{ fontSize: 20, fontWeight: 600, color: '#111', margin: 0 }}>Org overview</h1>
         <p style={{ fontSize: 13, color: '#888', margin: '3px 0 0' }}>{profile?.full_name} · Admin · All teams</p>
+        <button onClick={() => setTierFilter(tierFilter === 'P1' ? 'P2' : 'P1')} style={{ marginTop: 10, padding: '6px 14px', borderRadius: 8, border: '0.5px solid #e8e8e4', background: tierFilter === 'P1' ? '#111' : '#fff', color: tierFilter === 'P1' ? '#fff' : '#111', fontSize: 12, fontWeight: 600, cursor: 'pointer' }}>Showing: {tierFilter} accounts (click to toggle)</button>
       </div>
 
       <EmailMetricsPanel ownIds={[user.id]} teamMembers={teamMembers} showToggle defaultView="team" onRangeChange={setDateRange} />
