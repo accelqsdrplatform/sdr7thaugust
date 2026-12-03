@@ -46,9 +46,20 @@ export default function PortfolioOverview() {
           const state = (r.hq_state || '').trim();
           const country = (r.country || '').trim();
           let key;
-          if (state) key = `state:${state}`;
-          else if (country && country.toLowerCase() !== 'united states' && country.toLowerCase() !== 'usa' && country.toLowerCase() !== 'us') key = `country:${country}`;
-          else return; // no usable territory on this account
+          if (state && US_STATES[state]) {
+            // Recognized US state name.
+            key = `state:${state}`;
+          } else if (state) {
+            // hq_state holds something that isn't a real US state -- most often a
+            // country name typed into the wrong field. Bucket it by that value as
+            // a country-type territory instead of mislabeling it "US state" and
+            // leaving it permanently unmapped.
+            key = `country:${state}`;
+          } else if (country && country.toLowerCase() !== 'united states' && country.toLowerCase() !== 'usa' && country.toLowerCase() !== 'us') {
+            key = `country:${country}`;
+          } else {
+            return; // no usable territory on this account
+          }
           counts[key] = (counts[key] || 0) + 1;
         });
         const list = Object.entries(counts).map(([key, count]) => {
