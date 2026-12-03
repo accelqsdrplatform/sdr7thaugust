@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
+import { toast } from 'sonner';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../context/AuthContext';
+import { ALL_US_STATES, ALL_COUNTRIES } from '../constants/territoryGeo';
 
 const ROLE_COLORS = { admin:'#7c3aed', 'sub-admin':'#2563eb', owner:'#059669' };
 
@@ -144,10 +146,14 @@ function TerritoriesAdmin({ hierarchy }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [search, setSearch] = useState('');
-  const [selected, setSelected] = useState({});
-  const [moveTargets, setMoveTargets] = useState({});
-  const [savingRotation, setSavingRotation] = useState(false);
-  const [quickSaving, setQuickSaving] = useState(null);
+
+  // ── Assign-a-territory form: territory is the dropdown (every US state +
+  // every country, regardless of whether any account exists there yet),
+  // owner is a separate dropdown. This replaces the old per-row "pick a user
+  // from a dropdown next to each territory" pattern.
+  const [assignKey, setAssignKey] = useState('');     // "state:California" / "country:India"
+  const [assignOwnerId, setAssignOwnerId] = useState('');
+  const [assigning, setAssigning] = useState(false);
 
   const owners = hierarchy.filter(h => h.role === 'owner');
 
@@ -170,42 +176,27 @@ function TerritoriesAdmin({ hierarchy }) {
     return h ? h.full_name : id;
   }
 
-  async function quickAssign(r, newOwnerId) {
-    if (!newOwnerId) return;
-    setQuickSaving(rowKey(r));
+  async function submitAssign() {
+    if (!assignKey || !assignOwnerId) return;
+    const [unit_type, ...rest] = assignKey.split(':');
+    const unit_value = rest.join(':');
+    setAssigning(true);
     const { error: err } = await supabase.rpc('reassign_territory', {
-      moves: [{ unit_type: r.unit_type, unit_value: r.unit_value, new_owner_id: newOwnerId }],
+      moves: [{ unit_type, unit_value, new_owner_id: assignOwnerId }],
     });
     if (err) {
       setError(err.message);
+      toast.error(`Couldn't assign ${unit_value}: ${err.message}`);
     } else {
+      toast.success(`${unit_value} assigned to ${ownerName(assignOwnerId) || 'owner'}`);
+      setAssignKey('');
+      setAssignOwnerId('');
       await load();
     }
-    setQuickSaving(null);
-  }
-
-  async function submitRotation() {
-    const moves = Object.keys(selected).filter(k => selected[k] && moveTargets[k]).map(k => {
-      const [unit_type, ...rest] = k.split(':');
-      const unit_value = rest.join(':');
-      return { unit_type, unit_value, new_owner_id: moveTargets[k] };
-    });
-    if (moves.length === 0) return;
-    setSavingRotation(true);
-    const { error: err } = await supabase.rpc('reassign_territory', { moves });
-    if (err) {
-      setError(err.message);
-    } else {
-      setSelected({});
-      setMoveTargets({});
-      await load();
-    }
-    setSavingRotation(false);
+    setAssigning(false);
   }
 
   const filteredRows = rows.filter(r => !search.trim() || r.unit_value.toLowerCase().includes(search.trim().toLowerCase()));
-  const selectedCount = Object.values(selected).filter(Boolean).length;
-  const readyCount = Object.keys(selected).filter(k => selected[k] && moveTargets[k]).length;
 
   const totalsByOwner = {};
   rows.forEach(r => {
@@ -221,52 +212,77 @@ function TerritoriesAdmin({ hierarchy }) {
         </div>
       )}
 
+      {/* ── Assign a territory ── */}
+      <div style={{ background: '#fff', border: '0.5px solid #e8e8e4', borderRadius: 12, padding: 16, marginBottom: 20 }}>
+        <div style={{ fontSize: 13, fontWeight: 600, color: '#111', marginBottom: 10 }}>Assign a territory</div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+          <select
+            value={assignKey}
+            onChange={e => setAssignKey(e.target.value)}
+            style={{ flex: '1 1 240px', minWidth: 220, padding: '9px 10px', borderRadius: 8, border: '0.5px solid #e0e0dd', fontSize: 13, color: assignKey ? '#111' : '#999' }}
+          >
+            <option value="">Select a state or country…</option>
+            <optgroup label="US States">
+              {ALL_US_STATES.map(s => <option key={`state:${s}`} value={`state:${s}`}>{s}</option>)}
+            </optgroup>
+            <optgroup label="Countries">
+              {ALL_COUNTRIES.map(c => <option key={`country:${c}`} value={`country:${c}`}>{c}</option>)}
+            </optgroup>
+          </select>
+
+          <select
+            value={assignOwnerId}
+            onChange={e => setAssignOwnerId(e.target.value)}
+            style={{ flex: '1 1 200px', minWidth: 180, padding: '9px 10px', borderRadius: 8, border: '0.5px solid #e0e0dd', fontSize: 13, color: assignOwnerId ? '#111' : '#999' }}
+          >
+            <option value="">Assign to…</option>
+            {owners.map(o => <option key={o.user_id} value={o.user_id}>{o.full_name}</option>)}
+          </select>
+
+          <button
+            onClick={submitAssign}
+            disabled={assigning || !assignKey || !assignOwnerId}
+            style={{
+              padding: '9px 18px', borderRadius: 8, fontSize: 13, fontWeight: 600,
+              cursor: (assigning || !assignKey || !assignOwnerId) ? 'not-allowed' : 'pointer',
+              border: 'none',
+              background: (assigning || !assignKey || !assignOwnerId) ? '#e5e5e5' : '#111',
+              color: (assigning || !assignKey || !assignOwnerId) ? '#999' : '#fff',
+            }}
+          >
+            {assigning ? 'Assigning…' : 'Assign'}
+          </button>
+        </div>
+        {owners.length === 0 && (
+          <p style={{ fontSize: 12, color: '#d97706', margin: '8px 0 0' }}>
+            No owners found in your org hierarchy yet — add SDRs under you before assigning territories.
+          </p>
+        )}
+      </div>
+
+      {/* ── Current assignments (read-only reference) ── */}
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 14 }}>
         <input
           value={search}
           onChange={e => setSearch(e.target.value)}
-          placeholder="Search state or country…"
+          placeholder="Search current assignments…"
           style={{ flex: 1, maxWidth: 280, padding: '8px 12px', borderRadius: 8, border: '0.5px solid #e0e0dd', fontSize: 13 }}
         />
-        {selectedCount > 0 && (
-          <button
-            onClick={submitRotation}
-            disabled={savingRotation || readyCount === 0}
-            style={{
-              padding: '8px 16px', borderRadius: 8, fontSize: 13, fontWeight: 600, cursor: readyCount === 0 ? 'not-allowed' : 'pointer',
-              border: 'none', background: readyCount === 0 ? '#e5e5e5' : '#111', color: readyCount === 0 ? '#999' : '#fff',
-            }}
-          >
-            {savingRotation ? 'Applying…' : `Apply rotation (${readyCount}/${selectedCount} ready)`}
-          </button>
-        )}
       </div>
-
-      {selectedCount > 0 && (
-        <p style={{ fontSize: 12, color: '#888', margin: '0 0 10px' }}>
-          Select a new owner for each checked row, then Apply — all moves commit together, so an A→B, B→C, C→A rotation
-          never leaves a state briefly unowned or double-owned.
-        </p>
-      )}
 
       {loading ? (
         <div style={{ textAlign: 'center', padding: 48, color: '#aaa' }}>Loading…</div>
       ) : (
         <div style={{ background: '#fff', border: '0.5px solid #e8e8e4', borderRadius: 12, overflow: 'hidden' }}>
-          <div style={{ display: 'grid', gridTemplateColumns: '28px 1fr 90px 100px 1fr 160px', gap: 12, padding: '10px 16px', background: '#f8f9fa', fontSize: 11, fontWeight: 600, color: '#888', textTransform: 'uppercase', letterSpacing: 0.3 }}>
-            <span></span><span>Territory</span><span>Type</span><span>Accounts</span><span>Current owner</span><span>Reassign</span>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 90px 100px 1fr', gap: 12, padding: '10px 16px', background: '#f8f9fa', fontSize: 11, fontWeight: 600, color: '#888', textTransform: 'uppercase', letterSpacing: 0.3 }}>
+            <span>Territory</span><span>Type</span><span>Accounts</span><span>Current owner</span>
           </div>
           {filteredRows.map(r => {
             const key = rowKey(r);
             const ownerTotal = r.owner_id ? totalsByOwner[r.owner_id] : 0;
             const overState = r.unit_type === 'state' && Number(r.account_count) > P1_SOFT_CAP_STATE;
             return (
-              <div key={key} style={{ display: 'grid', gridTemplateColumns: '28px 1fr 90px 100px 1fr 160px', gap: 12, alignItems: 'center', padding: '10px 16px', borderTop: '0.5px solid #f0f0ee' }}>
-                <input
-                  type="checkbox"
-                  checked={!!selected[key]}
-                  onChange={e => setSelected(s => ({ ...s, [key]: e.target.checked }))}
-                />
+              <div key={key} style={{ display: 'grid', gridTemplateColumns: '1fr 90px 100px 1fr', gap: 12, alignItems: 'center', padding: '10px 16px', borderTop: '0.5px solid #f0f0ee' }}>
                 <span style={{ fontSize: 13, color: '#111', fontWeight: 500 }}>{r.unit_value}</span>
                 <span style={{ fontSize: 11, fontWeight: 600, padding: '2px 8px', borderRadius: 10, width: 'fit-content', background: r.unit_type === 'state' ? '#e0edff' : '#ede9fe', color: r.unit_type === 'state' ? '#2563eb' : '#7c3aed' }}>
                   {r.unit_type === 'state' ? 'State' : 'Country'}
@@ -277,26 +293,6 @@ function TerritoriesAdmin({ hierarchy }) {
                 <span style={{ fontSize: 13, color: r.owner_id ? '#111' : '#bbb' }}>
                   {r.owner_id ? `${ownerName(r.owner_id)}${ownerTotal > P1_SOFT_CAP_TOTAL ? ' ⚠️' : ''}` : 'Unassigned'}
                 </span>
-                {selected[key] ? (
-                  <select
-                    value={moveTargets[key] || ''}
-                    onChange={e => setMoveTargets(m => ({ ...m, [key]: e.target.value }))}
-                    style={{ padding: '6px 8px', borderRadius: 6, border: '0.5px solid #e0e0dd', fontSize: 12 }}
-                  >
-                    <option value="">Pick new owner…</option>
-                    {owners.map(o => <option key={o.user_id} value={o.user_id}>{o.full_name}</option>)}
-                  </select>
-                ) : (
-                  <select
-                    value=""
-                    disabled={quickSaving === key}
-                    onChange={e => quickAssign(r, e.target.value)}
-                    style={{ padding: '6px 8px', borderRadius: 6, border: '0.5px solid #e0e0dd', fontSize: 12, color: '#777' }}
-                  >
-                    <option value="">{quickSaving === key ? 'Saving…' : (r.owner_id ? 'Reassign…' : 'Assign…')}</option>
-                    {owners.filter(o => o.user_id !== r.owner_id).map(o => <option key={o.user_id} value={o.user_id}>{o.full_name}</option>)}
-                  </select>
-                )}
               </div>
             );
           })}
@@ -307,9 +303,10 @@ function TerritoriesAdmin({ hierarchy }) {
       )}
 
       <p style={{ fontSize: 11, color: '#bbb', marginTop: 12 }}>
-        "Accounts" is every account currently in that territory (US state, or country outside the US). ⚠️ flags a state
-        over the ~200-account guideline, or an owner over the ~400-account guideline across their whole portfolio — these
-        are soft signals only, nothing is blocked.
+        This list only shows territories that already have at least one account in them — a territory you assign above
+        with no accounts yet won't appear here until one does. "Accounts" is every account currently in that territory
+        (US state, or country outside the US). ⚠️ flags a state over the ~200-account guideline, or an owner over the
+        ~400-account guideline across their whole portfolio — these are soft signals only, nothing is blocked.
       </p>
     </div>
   );
