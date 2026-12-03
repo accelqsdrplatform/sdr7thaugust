@@ -33,6 +33,7 @@ const ProspectDiscovery = lazy(() => import('./pages/ProspectDiscovery'));
 const Scorecard     = lazy(() => import('./pages/Scorecard'));
 const ScorecardPicker = lazy(() => import('./pages/ScorecardPicker'));
 const Mailboxes     = lazy(() => import('./pages/Mailboxes'));
+const PortfolioOverview = lazy(() => import('./pages/PortfolioOverview'));
 
 const PageLoader = () => (
   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '60vh', color: '#aaa', fontSize: 14 }}>
@@ -143,6 +144,7 @@ export default function App() {
               <Route path="scorecard" element={<ScorecardPicker />} />
               <Route path="scorecard/:userId" element={<Scorecard />} />
               <Route path="mailboxes" element={<Mailboxes />} />
+              <Route path="portfolio" element={<PortfolioOverview />} />
             </Route>
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
