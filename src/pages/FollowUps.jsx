@@ -213,7 +213,7 @@ export default function FollowUps() {
     // prioritize, not page through it), but an explicit cap stops it from ever
     // silently truncating past Supabase's default 1000-row return limit as the
     // org's contact volume grows. 2000 is far beyond any single queue today.
-    const QUEUE_LIMIT = 2000; let tierAccountIds = null; if (tierFilter) { let tQuery = supabase.from('accounts').select('id').eq('tier', tierFilter); if (!viewAll||!canViewAll) tQuery = tQuery.eq('owner_id', user.id); const { data: tierAccRows } = await tQuery; tierAccountIds = (tierAccRows||[]).map(a=>a.id); }
+    const QUEUE_LIMIT = 2000; let tierAccountIds = null; if (tierFilter && tierFilter !== 'ALL') { let tQuery = supabase.from('accounts').select('id').eq('tier', tierFilter); if (!viewAll||!canViewAll) tQuery = tQuery.eq('owner_id', user.id); const { data: tierAccRows } = await tQuery; tierAccountIds = (tierAccRows||[]).map(a=>a.id); }
     let cQuery = supabase.from('contacts').select('*'); if (tierAccountIds) cQuery = cQuery.in('account_id', tierAccountIds.length ? tierAccountIds : ['00000000-0000-0000-0000-000000000000']);
     if (!viewAll||!canViewAll) cQuery=cQuery.eq('owner_id',user.id);
     cQuery=cQuery
@@ -700,7 +700,7 @@ export default function FollowUps() {
                   {viewAll?'Team':'View all'}
                 </button>
               )}
-              <button onClick={() => setTierFilter(t => t === 'P1' ? 'P2' : 'P1')} style={{ padding: '3px 10px', borderRadius: 20, border: '1.5px solid #e0e0e0', marginLeft: 6, fontSize: 11, fontWeight: 600, cursor: 'pointer', background: tierFilter === 'P1' ? '#111' : '#fff', color: tierFilter === 'P1' ? '#fff' : '#555' }}>{tierFilter}</button>
+              <button onClick={() => setTierFilter(t => t === 'P1' ? 'P2' : t === 'P2' ? 'ALL' : 'P1')} title="Cycle: P1 \u2192 P2 \u2192 P1+P2" style={{ padding: '3px 10px', borderRadius: 20, border: '1.5px solid #e0e0e0', marginLeft: 6, fontSize: 11, fontWeight: 600, cursor: 'pointer', background: tierFilter === 'P1' ? '#111' : tierFilter === 'P2' ? '#d97706' : '#2563eb', color: '#fff' }}>{tierFilter === 'ALL' ? 'P1+P2' : tierFilter}</button>
             </div>
             <p style={{fontSize:12,color:'#6b7280',margin:'2px 0 0'}}>Fresh to F5 — draft, review, mark sent</p>
           </div>
