@@ -14,7 +14,7 @@ export default function POCDashboard() {
     async function load() {
       const { data: subs } = await supabase.rpc('get_subordinate_ids', { manager_user_id: user.id });
       const subIds = [user.id, ...(subs || []).map(s => s.user_id)];
-      setTeamIds(subIds); let tierAccountIds = null; if (tierFilter) { const { data: tAcc } = await supabase.from('accounts').select('id').eq('tier', tierFilter).in('owner_id', subIds); tierAccountIds = (tAcc||[]).map(a=>a.id); }
+      setTeamIds(subIds); let tierAccountIds = null; if (tierFilter && tierFilter !== 'ALL') { const { data: tAcc } = await supabase.from('accounts').select('id').eq('tier', tierFilter).in('owner_id', subIds); tierAccountIds = (tAcc||[]).map(a=>a.id); }
 
       const { data: hierarchy } = await supabase.from('org_hierarchy').select('*').in('user_id', subIds);
       const allContacts=[]; {let _o=0; for(;;){let cq=supabase.from('contacts').select('*').in('owner_id',subIds);if(tierAccountIds)cq=cq.in('account_id',tierAccountIds.length?tierAccountIds:['00000000-0000-0000-0000-000000000000']);const{data:_d}=await cq.range(_o,_o+999); if(!_d?.length)break; allContacts.push(..._d); if(_d.length<1000)break; _o+=1000;}}
@@ -50,7 +50,7 @@ export default function POCDashboard() {
       <div style={{ marginBottom: 20 }}>
         <h1 style={{ fontSize: 20, fontWeight: 600, color: '#111', margin: 0 }}>Team dashboard</h1>
         <p style={{ fontSize: 13, color: '#888', margin: '3px 0 0' }}>{profile?.full_name} · {profile?.region}</p>
-        <button onClick={() => setTierFilter(t => t === 'P1' ? 'P2' : 'P1')} style={{ padding: '3px 10px', borderRadius: 20, border: '1.5px solid #e0e0e0', fontSize: 11, fontWeight: 600, cursor: 'pointer', background: tierFilter === 'P1' ? '#111' : '#fff', color: tierFilter === 'P1' ? '#fff' : '#555', marginTop: 8 }}>{tierFilter}</button>
+        <button onClick={() => setTierFilter(t => t === 'P1' ? 'P2' : t === 'P2' ? 'ALL' : 'P1')} title="Cycle: P1 \u2192 P2 \u2192 P1+P2" style={{ padding: '3px 10px', borderRadius: 20, border: '1.5px solid #e0e0e0', fontSize: 11, fontWeight: 600, cursor: 'pointer', background: tierFilter === 'P1' ? '#111' : tierFilter === 'P2' ? '#d97706' : '#2563eb', color: '#fff', marginTop: 8 }}>{tierFilter === 'ALL' ? 'P1+P2' : tierFilter}</button>
       </div>
 
       <EmailMetricsPanel ownIds={[user.id]} teamMembers={team.map(m => ({ id: m.user_id, name: m.full_name }))} showToggle defaultView="team" />

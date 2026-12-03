@@ -18,7 +18,7 @@ export default function ManagerDashboard() {
       const { data: subs } = await supabase.rpc('get_subordinate_ids', { manager_user_id: user.id });
       const subIds = [user.id, ...(subs || []).map(s => s.user_id)];
       setTeamIds(subIds);
-      let tierAccountIds = null; if (tierFilter) { const { data: tierAccRows } = await supabase.from('accounts').select('id').eq('tier', tierFilter).in('owner_id', subIds); tierAccountIds = (tierAccRows||[]).map(a=>a.id); }
+      let tierAccountIds = null; if (tierFilter && tierFilter !== 'ALL') { const { data: tierAccRows } = await supabase.from('accounts').select('id').eq('tier', tierFilter).in('owner_id', subIds); tierAccountIds = (tierAccRows||[]).map(a=>a.id); }
 
       const [{ data: hierarchy }, { data: allContacts }, { data: acts }] = await Promise.all([
         supabase.from('org_hierarchy').select('*').in('user_id', subIds),
@@ -77,7 +77,7 @@ export default function ManagerDashboard() {
       <div style={{ marginBottom: 20 }}>
         <h1 style={{ fontSize: 20, fontWeight: 600, color: '#111', margin: 0 }}>Sub-Admin dashboard</h1>
         <p style={{ fontSize: 13, color: '#888', margin: '3px 0 0' }}>{profile?.full_name} · {profile?.region}</p>
-        <button onClick={() => setTierFilter(tierFilter === 'P1' ? 'P2' : 'P1')} style={{ marginTop: 10, padding: '6px 14px', borderRadius: 8, border: '0.5px solid #e8e8e4', background: tierFilter === 'P1' ? '#111' : '#fff', color: tierFilter === 'P1' ? '#fff' : '#111', fontSize: 12, fontWeight: 600, cursor: 'pointer' }}>Showing: {tierFilter} accounts (click to toggle)</button>
+        <button onClick={() => setTierFilter(tierFilter === 'P1' ? 'P2' : tierFilter === 'P2' ? 'ALL' : 'P1')} title="Cycle: P1 \u2192 P2 \u2192 P1+P2" style={{ marginTop: 10, padding: '6px 14px', borderRadius: 8, border: '0.5px solid #e8e8e4', background: tierFilter === 'P1' ? '#111' : tierFilter === 'P2' ? '#d97706' : '#2563eb', color: '#fff', fontSize: 12, fontWeight: 600, cursor: 'pointer' }}>Showing: {tierFilter === 'ALL' ? 'P1+P2' : tierFilter} accounts (click to toggle)</button>
       </div>
 
       <EmailMetricsPanel ownIds={[user.id]} teamMembers={teamMembers} showToggle defaultView="team" />

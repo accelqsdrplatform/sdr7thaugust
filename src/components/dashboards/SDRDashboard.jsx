@@ -28,7 +28,7 @@ export default function SDRDashboard() {
   const [loading, setLoading] = useState(true); const [tierFilter, setTierFilter] = useState('P1');
 
   useEffect(() => {
-    async function load() { let tierAccountIds = null; if (tierFilter) { const { data: tAcc } = await supabase.from('accounts').select('id').eq('tier', tierFilter).eq('owner_id', user.id); tierAccountIds = (tAcc||[]).map(a=>a.id); }
+    async function load() { let tierAccountIds = null; if (tierFilter && tierFilter !== 'ALL') { const { data: tAcc } = await supabase.from('accounts').select('id').eq('tier', tierFilter).eq('owner_id', user.id); tierAccountIds = (tAcc||[]).map(a=>a.id); }
       const [{ data: c }, { data: acts }] = await Promise.all([
         (async()=>{const a=[];let o=0;for(;;){let q=supabase.from('contacts').select('*').eq('owner_id',user.id);if(tierAccountIds)q=q.in('account_id',tierAccountIds.length?tierAccountIds:['00000000-0000-0000-0000-000000000000']);const{data:d}=await q.range(o,o+999);if(!d?.length)break;a.push(...d);if(d.length<1000)break;o+=1000;}return{data:a};})(),
         supabase.from('activity_log')
@@ -68,7 +68,7 @@ export default function SDRDashboard() {
           Good day, {profile?.full_name?.split(' ')[0] || 'there'} 👋
         </h1>
         <p style={{ fontSize: 13, color: '#888', margin: '3px 0 0' }}>Your outreach summary</p>
-        <button onClick={() => setTierFilter(t => t === 'P1' ? 'P2' : 'P1')} style={{ padding: '3px 10px', borderRadius: 20, border: '1.5px solid #e0e0e0', fontSize: 11, fontWeight: 600, cursor: 'pointer', background: tierFilter === 'P1' ? '#111' : '#fff', color: tierFilter === 'P1' ? '#fff' : '#555', marginTop: 8 }}>{tierFilter}</button>
+        <button onClick={() => setTierFilter(t => t === 'P1' ? 'P2' : t === 'P2' ? 'ALL' : 'P1')} title="Cycle: P1 \u2192 P2 \u2192 P1+P2" style={{ padding: '3px 10px', borderRadius: 20, border: '1.5px solid #e0e0e0', fontSize: 11, fontWeight: 600, cursor: 'pointer', background: tierFilter === 'P1' ? '#111' : tierFilter === 'P2' ? '#d97706' : '#2563eb', color: '#fff', marginTop: 8 }}>{tierFilter === 'ALL' ? 'P1+P2' : tierFilter}</button>
       </div>
 
       <EmailMetricsPanel ownIds={[user.id]} />

@@ -16,7 +16,7 @@ export default function DirectorDashboard() {
 
   useEffect(() => {
     async function load() {
-      let tierAccountIds = null; if (tierFilter) { const { data: tierAccRows } = await supabase.from('accounts').select('id').eq('tier', tierFilter); tierAccountIds = (tierAccRows||[]).map(a=>a.id); }
+      let tierAccountIds = null; if (tierFilter && tierFilter !== 'ALL') { const { data: tierAccRows } = await supabase.from('accounts').select('id').eq('tier', tierFilter); tierAccountIds = (tierAccRows||[]).map(a=>a.id); }
       // Org-wide counts use Postgres head-counts instead of pulling every
       // contact row into the browser -- at 10 lakh+ contacts, downloading
       // and filtering the whole table client-side would be slow and
@@ -71,7 +71,7 @@ export default function DirectorDashboard() {
       ids,
       start_ts: range.start.toISOString(),
       end_ts: range.end.toISOString(),
-      p_tier: tierFilter,
+      p_tier: tierFilter === 'ALL' ? null : tierFilter,
     });
     const statsByOwner = Object.fromEntries((statsRows || []).map(r => [r.owner_id, r]));
     const blank = {
@@ -125,7 +125,7 @@ export default function DirectorDashboard() {
       <div style={{ marginBottom: 20 }}>
         <h1 style={{ fontSize: 20, fontWeight: 600, color: '#111', margin: 0 }}>Org overview</h1>
         <p style={{ fontSize: 13, color: '#888', margin: '3px 0 0' }}>{profile?.full_name} · Admin · All teams</p>
-        <button onClick={() => setTierFilter(tierFilter === 'P1' ? 'P2' : 'P1')} style={{ marginTop: 10, padding: '6px 14px', borderRadius: 8, border: '0.5px solid #e8e8e4', background: tierFilter === 'P1' ? '#111' : '#fff', color: tierFilter === 'P1' ? '#fff' : '#111', fontSize: 12, fontWeight: 600, cursor: 'pointer' }}>Showing: {tierFilter} accounts (click to toggle)</button>
+        <button onClick={() => setTierFilter(tierFilter === 'P1' ? 'P2' : tierFilter === 'P2' ? 'ALL' : 'P1')} title="Cycle: P1 \u2192 P2 \u2192 P1+P2" style={{ marginTop: 10, padding: '6px 14px', borderRadius: 8, border: '0.5px solid #e8e8e4', background: tierFilter === 'P1' ? '#111' : tierFilter === 'P2' ? '#d97706' : '#2563eb', color: '#fff', fontSize: 12, fontWeight: 600, cursor: 'pointer' }}>Showing: {tierFilter === 'ALL' ? 'P1+P2' : tierFilter} accounts (click to toggle)</button>
       </div>
 
       <EmailMetricsPanel ownIds={[user.id]} teamMembers={teamMembers} showToggle defaultView="team" onRangeChange={setDateRange} />
