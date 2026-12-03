@@ -288,7 +288,7 @@ export default function Accounts() {
     // accounts_with_stats view, which precomputes score/contact_count/signal flags
     // so we never pull the whole accounts or contacts table into the browser.
     let q = supabase.from('accounts_with_stats').select('*', { count: 'exact' });
-    if (accountIdsScope) q = q.in('id', accountIdsScope); if (tierFilter) q = q.eq('tier', tierFilter);
+    if (accountIdsScope) q = q.in('id', accountIdsScope); if (tierFilter && tierFilter !== 'ALL') q = q.eq('tier', tierFilter);
     if (startedAccountIds && startedAccountIds.length > 0) q = q.not('id', 'in', '(' + startedAccountIds.join(',') + ')');
 
     // List filter: narrow to accounts that have at least one contact in the
@@ -476,7 +476,7 @@ export default function Accounts() {
 
     function baseQuery() {
       let q = supabase.from('accounts_with_stats').select('*', { count: 'exact', head: true });
-      if (accountIdsScope) q = q.in('id', accountIdsScope); if (tierFilter) q = q.eq('tier', tierFilter);
+      if (accountIdsScope) q = q.in('id', accountIdsScope); if (tierFilter && tierFilter !== 'ALL') q = q.eq('tier', tierFilter);
       if (acctListFilter) q = q.in('id', sizeBandListAccountIds.length ? sizeBandListAccountIds : ['00000000-0000-0000-0000-000000000000']);
       if (filterBy === 'legacy') q = q.eq('has_legacy_tool', true);
       if (filterBy === 'hiring') q = q.eq('is_hiring_qa', true);
@@ -714,7 +714,7 @@ export default function Accounts() {
                     {viewAll ? 'Team' : 'All'}
                   </button>
                 )}
-                <button onClick={() => setTierFilter(t => t === 'P1' ? 'P2' : 'P1')} style={{ padding: '2px 8px', borderRadius: 20, border: '1px solid #e0e0e0', marginLeft: 6, fontSize: 10, fontWeight: 600, cursor: 'pointer', background: tierFilter === 'P1' ? '#111' : '#fff', color: tierFilter === 'P1' ? '#fff' : '#555' }}>{tierFilter}</button>
+                <button onClick={() => setTierFilter(t => t === 'P1' ? 'P2' : t === 'P2' ? 'ALL' : 'P1')} title="Cycle: P1 \u2192 P2 \u2192 P1+P2" style={{ padding: '2px 8px', borderRadius: 20, border: '1px solid #e0e0e0', marginLeft: 6, fontSize: 10, fontWeight: 600, cursor: 'pointer', background: tierFilter === 'P1' ? '#111' : tierFilter === 'P2' ? '#d97706' : '#2563eb', color: '#fff' }}>{tierFilter === 'ALL' ? 'P1+P2' : tierFilter}</button>
               </div>
               <div style={{ fontSize: 11, color: '#9ca3af', marginTop: 1 }}>{filtered.length} of {accounts.length} companies</div>
             </div>
