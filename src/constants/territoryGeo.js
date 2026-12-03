@@ -79,6 +79,25 @@ export const COUNTRIES = {
   'Mexico':                { tz: 'America/Mexico_City',lat: 19.4326,  lon: -99.1332 },
   'New Zealand':           { tz: 'Pacific/Auckland',   lat: -41.2865, lon: 174.7762 },
   'South Africa':          { tz: 'Africa/Johannesburg',lat: -25.7479, lon: 28.2293 },
+  'Spain':                 { tz: 'Europe/Madrid',      lat: 40.4168,  lon: -3.7038 },
+  'Switzerland':           { tz: 'Europe/Zurich',      lat: 46.9480,  lon: 7.4474 },
+  'Finland':               { tz: 'Europe/Helsinki',    lat: 60.1699,  lon: 24.9384 },
+  'Denmark':               { tz: 'Europe/Copenhagen',  lat: 55.6761,  lon: 12.5683 },
+  'Poland':                { tz: 'Europe/Warsaw',      lat: 52.2297,  lon: 21.0122 },
+};
+
+// Aliases for territory names that mean the same place but get typed/CSV-imported
+// differently (e.g. "USA" vs "United States", "D.C." vs "District of Columbia").
+// Looked up before falling back to the raw name.
+export const TERRITORY_ALIASES = {
+  'usa': 'United States',
+  'us': 'United States',
+  'u.s.': 'United States',
+  'u.s.a.': 'United States',
+  'd.c.': 'District of Columbia',
+  'dc': 'District of Columbia',
+  'washington dc': 'District of Columbia',
+  'washington d.c.': 'District of Columbia',
 };
 
 // Open-Meteo weather codes -> short label + emoji, trimmed to the common cases.
@@ -93,6 +112,15 @@ export const WEATHER_CODES = {
   85: ['Snow showers', '🌨️'], 86: ['Snow showers', '🌨️'],
   95: ['Thunderstorm', '⛈️'], 96: ['Thunderstorm w/ hail', '⛈️'], 99: ['Thunderstorm w/ hail', '⛈️'],
 };
+
+// Resolve a raw territory string to its canonical name (e.g. "D.C." -> "District
+// of Columbia", "USA" -> "United States"), or return it unchanged if there's no
+// alias for it.
+export function canonicalTerritoryName(name) {
+  if (!name) return name;
+  const alias = TERRITORY_ALIASES[name.trim().toLowerCase()];
+  return alias || name;
+}
 
 export function lookupTerritory(name, isState) {
   if (!name) return null;
