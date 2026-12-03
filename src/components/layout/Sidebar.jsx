@@ -13,6 +13,7 @@ const navByRole = {
   owner: [
     { to: '/', icon: '⊞', label: 'Dashboard', end: true },
     { to: '/prospect-discovery', icon: '🔍', label: 'Account Discovery' },
+    { to: '/portfolio', icon: '🌍', label: 'Portfolio Overview' },
     { to: '/contacts', icon: '👥', label: 'My contacts' },
     { to: '/accounts', icon: '🏢', label: 'Accounts' },
     { to: '/followups', icon: '🕐', label: 'Follow-ups' },
@@ -26,6 +27,7 @@ const navByRole = {
   'sub-admin-direct': [
     { to: '/', icon: '⊞', label: 'Dashboard', end: true },
     { to: '/prospect-discovery', icon: '🔍', label: 'Account Discovery' },
+    { to: '/portfolio', icon: '🌍', label: 'Portfolio Overview' },
     { to: '/scorecard', icon: '📊', label: 'Scorecards' },
     { to: '/teams', icon: '👥', label: 'My team' },
     { to: '/users', icon: '🧑‍💼', label: 'Team Members' },
@@ -44,6 +46,7 @@ const navByRole = {
   'sub-admin-team': [
     { to: '/', icon: '⊞', label: 'Dashboard', end: true },
     { to: '/prospect-discovery', icon: '🔍', label: 'Account Discovery' },
+    { to: '/portfolio', icon: '🌍', label: 'Portfolio Overview' },
     { to: '/scorecard', icon: '📊', label: 'Scorecards' },
     { to: '/contacts', icon: '👥', label: 'My Contacts' },
     { to: '/accounts', icon: '🏢', label: 'Accounts' },
@@ -58,6 +61,7 @@ const navByRole = {
   admin: [
     { to: '/', icon: '⊞', label: 'Dashboard', end: true },
     { to: '/prospect-discovery', icon: '🔍', label: 'Account Discovery' },
+    { to: '/portfolio', icon: '🌍', label: 'Portfolio Overview' },
     { to: '/scorecard', icon: '📊', label: 'Scorecards' },
     { to: '/contacts', icon: '👥', label: 'My Contacts' },
     { to: '/accounts', icon: '🏢', label: 'Accounts' },
