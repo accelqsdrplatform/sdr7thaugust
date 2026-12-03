@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../context/AuthContext';
-import { US_STATES, COUNTRIES, WEATHER_CODES } from '../constants/territoryGeo';
+import { US_STATES, COUNTRIES, WEATHER_CODES, canonicalTerritoryName } from '../constants/territoryGeo';
 
 // ─── Portfolio Overview ─────────────────────────────────────────────────────
 // One card per state/country territory the signed-in rep owns accounts in.
@@ -43,8 +43,8 @@ export default function PortfolioOverview() {
         }
         const counts = {};
         rows.forEach(r => {
-          const state = (r.hq_state || '').trim();
-          const country = (r.country || '').trim();
+          const state = canonicalTerritoryName((r.hq_state || '').trim());
+          const country = canonicalTerritoryName((r.country || '').trim());
           let key;
           if (state && US_STATES[state]) {
             // Recognized US state name.
