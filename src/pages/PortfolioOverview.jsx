@@ -201,7 +201,8 @@ function LeadsPanel() {
           <div style={{ marginTop: 10, display: 'flex', gap: 18, fontSize: 12, color: '#555' }}>
             <span>Opportunities <strong>{mine?.total_opps ?? 0}</strong></span>
             <span>Won <strong>{mine?.total_won ?? 0}</strong></span>
-            <span>Revenue <strong>{money(mine?.total_revenue)}</strong></span>
+            <span>Pipeline <strong>{money(mine?.total_pipeline)}</strong></span>
+            <span>Won revenue <strong>{money(mine?.total_revenue)}</strong></span>
           </div>
         </div>
       )}
@@ -209,15 +210,16 @@ function LeadsPanel() {
       {isAdmin && summary && (
         <div style={{ marginBottom: 14 }}>
           <div style={{ fontSize: 11, fontWeight: 700, color: '#555', textTransform: 'uppercase', letterSpacing: 0.3, marginBottom: 6 }}>SDR targets</div>
-          <div style={{ display: 'grid', gridTemplateColumns: '1.4fr 0.7fr 0.6fr 0.6fr 0.9fr 1.3fr', gap: 8, fontSize: 11, color: '#888', padding: '4px 0' }}>
-            <span>SDR</span><span>Leads</span><span>Opps</span><span>Won</span><span>Revenue</span><span>Target</span>
+          <div style={{ display: 'grid', gridTemplateColumns: '1.3fr 0.6fr 0.5fr 0.5fr 0.9fr 0.9fr 1.4fr', gap: 8, fontSize: 11, color: '#888', padding: '4px 0' }}>
+            <span>SDR</span><span>Leads</span><span>Opps</span><span>Won</span><span>Pipeline</span><span>Won revenue</span><span>Target</span>
           </div>
           {summary.map(r => (
-            <div key={r.owner_id} style={{ display: 'grid', gridTemplateColumns: '1.4fr 0.7fr 0.6fr 0.6fr 0.9fr 1.3fr', gap: 8, alignItems: 'center', fontSize: 12, padding: '6px 0', borderTop: '0.5px solid #f0f0ee' }}>
+            <div key={r.owner_id} style={{ display: 'grid', gridTemplateColumns: '1.3fr 0.6fr 0.5fr 0.5fr 0.9fr 0.9fr 1.4fr', gap: 8, alignItems: 'center', fontSize: 12, padding: '6px 0', borderTop: '0.5px solid #f0f0ee' }}>
               <span style={{ color: '#111' }}>{r.full_name || 'SDR'}</span>
               <span style={{ color: '#555' }}>{r.leads_count}</span>
               <span style={{ color: '#555' }}>{r.total_opps}</span>
               <span style={{ color: '#555' }}>{r.total_won}</span>
+              <span style={{ color: '#555' }}>{money(r.total_pipeline)}</span>
               <span style={{ color: '#555' }}>{money(r.total_revenue)}</span>
               <span style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
                 <span style={{ color: '#888', minWidth: 52 }}>{r.target != null ? `${r.target}` : 'none'}</span>
