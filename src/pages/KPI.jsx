@@ -58,6 +58,42 @@ function rangeFor(period, customFrom, customTo) {
   return [from, to];
 }
 
+// The comparison window: the same-length period just before the current one
+// (day → yesterday, week → last week, month → last month, quarter → last
+// quarter; custom → the same number of days immediately before).
+function prevRangeFor(period, start, end) {
+  const addMonths = (d, n) => new Date(d.getFullYear(), d.getMonth() + n, 1);
+  if (period === 'day') return [new Date(start.getFullYear(), start.getMonth(), start.getDate() - 1), start];
+  if (period === 'week') return [new Date(start.getFullYear(), start.getMonth(), start.getDate() - 7), start];
+  if (period === 'month') return [addMonths(start, -1), start];
+  if (period === 'quarter') return [addMonths(start, -3), start];
+  const len = end.getTime() - start.getTime();
+  return [new Date(start.getTime() - len), start];
+}
+
+// Percentage change vs. the previous window. Returns null when there is no baseline.
+function trendOf(cur, prev) {
+  const c = Number(cur || 0);
+  const p = Number(prev || 0);
+  if (p === 0 && c === 0) return { dir: 'flat', pct: 0 };
+  if (p === 0) return { dir: 'up', pct: null }; // new activity, no baseline
+  const pct = Math.round(((c - p) / p) * 100);
+  if (pct === 0) return { dir: 'flat', pct: 0 };
+  return { dir: pct > 0 ? 'up' : 'down', pct: Math.abs(pct) };
+}
+
+function TrendBadge({ cur, prev }) {
+  const t = trendOf(cur, prev);
+  const color = t.dir === 'up' ? '#16a34a' : t.dir === 'down' ? '#dc2626' : '#888';
+  const arrow = t.dir === 'up' ? '▲' : t.dir === 'down' ? '▼' : '–';
+  const label = t.dir === 'up' && t.pct === null ? 'new' : `${t.pct ?? 0}%`;
+  return (
+    <span style={{ color, fontSize: 11, fontWeight: 600, marginLeft: 8 }} title="vs previous period">
+      {arrow} {label}
+    </span>
+  );
+}
+
 export default function KPI() {
   const { user, profile } = useAuth();
   const isAdmin = profile?.role === 'admin';
@@ -67,9 +103,11 @@ export default function KPI() {
   const [owners, setOwners] = useState([]);
   const [ownerId, setOwnerId] = useState(''); // '' = all SDRs (admin only)
   const [rows, setRows] = useState(null);
+  const [prevRows, setPrevRows] = useState([]);
   const [error, setError] = useState('');
 
   const [start, end] = useMemo(() => rangeFor(period, customFrom, customTo), [period, customFrom, customTo]);
+  const [prevStart, prevEnd] = useMemo(() => prevRangeFor(period, start, end), [period, start, end]);
 
   useEffect(() => {
     if (!isAdmin) return;
@@ -81,17 +119,20 @@ export default function KPI() {
   useEffect(() => {
     if (!user?.id) return;
     setError('');
-    supabase.rpc('kpi_summary', {
-      p_start: start.toISOString(),
-      p_end: end.toISOString(),
-      p_owner: isAdmin && ownerId ? ownerId : null,
-    }).then(({ data, error: err }) => {
-      if (err) { setError(err.message); setRows([]); return; }
-      setRows(data || []);
+    const owner = isAdmin && ownerId ? ownerId : null;
+    Promise.all([
+      supabase.rpc('kpi_summary', { p_start: start.toISOString(), p_end: end.toISOString(), p_owner: owner }),
+      supabase.rpc('kpi_summary', { p_start: prevStart.toISOString(), p_end: prevEnd.toISOString(), p_owner: owner }),
+    ]).then(([cur, prev]) => {
+      const err = cur.error || prev.error;
+      if (err) { setError(err.message); setRows([]); setPrevRows([]); return; }
+      setRows(cur.data || []);
+      setPrevRows(prev.data || []);
     });
-  }, [user?.id, isAdmin, ownerId, start, end]);
+  }, [user?.id, isAdmin, ownerId, start, end, prevStart, prevEnd]);
 
   const byGroup = name => (rows || []).find(r => r.group_name === name) || {};
+  const prevByGroup = name => (prevRows || []).find(r => r.group_name === name) || {};
   const fmtRange = `${start.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })} – ${new Date(end.getTime() - 1).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}`;
 
   const inputStyle = { padding: '6px 10px', borderRadius: 8, border: '0.5px solid #e0e0dd', fontSize: 12, background: '#fff' };
@@ -144,7 +185,12 @@ export default function KPI() {
                     padding: '7px 0', borderTop: i === 0 ? 'none' : '0.5px solid #f0f0ee',
                   }}>
                     <span>{m.label}</span>
-                    <strong style={{ color: '#111' }}>{Number(r[m.key] || 0).toLocaleString('en-US')}</strong>
+                    <span>
+                      <strong style={{ color: '#111' }}>{Number(r[m.key] || 0).toLocaleString('en-US')}</strong>
+                      {m.key === 'contacts_added' && (
+                        <TrendBadge cur={r[m.key]} prev={prevByGroup(g)[m.key]} />
+                      )}
+                    </span>
                   </div>
                 ))}
               </div>
