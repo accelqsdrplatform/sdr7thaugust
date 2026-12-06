@@ -34,6 +34,7 @@ const Scorecard     = lazy(() => import('./pages/Scorecard'));
 const ScorecardPicker = lazy(() => import('./pages/ScorecardPicker'));
 const Mailboxes     = lazy(() => import('./pages/Mailboxes'));
 const PortfolioOverview = lazy(() => import('./pages/PortfolioOverview'));
+const KPI          = lazy(() => import('./pages/KPI'));
 
 const PageLoader = () => (
   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '60vh', color: '#aaa', fontSize: 14 }}>
@@ -146,6 +147,7 @@ export default function App() {
               <Route path="scorecard/:userId" element={<Scorecard />} />
               <Route path="mailboxes" element={<Mailboxes />} />
               <Route path="portfolio" element={<PortfolioOverview />} />
+              <Route path="kpi" element={<KPI />} />
             </Route>
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
