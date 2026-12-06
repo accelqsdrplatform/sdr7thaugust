@@ -46,70 +46,67 @@ function NewsPanel({ territoryName }) {
   );
 }
 
-function LeadsPanel({ territory }) {
+// Standalone "Leads created" list -- not tied to any territory. The SDR keeps
+// their own running list here; each entry shows when it was added and links
+// to the Salesforce record.
+function LeadsPanel() {
   const { user } = useAuth();
-  const [leads, setLeads] = useState([]);
+  const [leads, setLeads] = useState(null);
   const [form, setForm] = useState({ lead_name: '', salesforce_link: '' });
   const [saving, setSaving] = useState(false);
-  const [open, setOpen] = useState(false);
 
   useEffect(() => {
-    if (!open) return;
+    if (!user?.id) return;
     supabase.from('portfolio_leads').select('*')
       .eq('owner_id', user.id)
-      .eq('territory_type', territory.isState ? 'state' : 'country')
-      .eq('territory_name', territory.name)
       .order('created_at', { ascending: false })
       .then(({ data }) => setLeads(data || []));
-  }, [open, territory.name, territory.isState, user.id]);
+  }, [user?.id]);
 
   async function addLead() {
     if (!form.lead_name.trim()) return;
     setSaving(true);
     const { data, error } = await supabase.from('portfolio_leads').insert({
       owner_id: user.id,
-      territory_type: territory.isState ? 'state' : 'country',
-      territory_name: territory.name,
       lead_name: form.lead_name.trim(),
       salesforce_link: form.salesforce_link.trim() || null,
     }).select().single();
     if (!error && data) {
-      setLeads(l => [data, ...l]);
+      setLeads(l => [data, ...(l || [])]);
       setForm({ lead_name: '', salesforce_link: '' });
     }
     setSaving(false);
   }
 
+  const fmt = iso => new Date(iso).toLocaleString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' });
+
   return (
-    <div style={{ borderTop: '0.5px solid #f0f0ee', paddingTop: 10, marginTop: 10 }}>
-      <button onClick={() => setOpen(o => !o)} style={{ fontSize: 11, fontWeight: 700, color: '#555', background: 'none', border: 'none', padding: 0, cursor: 'pointer', textTransform: 'uppercase', letterSpacing: 0.3 }}>
-        Leads created {open ? '▴' : '▾'}
-      </button>
-      {open && (
-        <div style={{ marginTop: 8 }}>
-          <div style={{ display: 'flex', gap: 6, marginBottom: 8 }}>
-            <input placeholder="Lead / company name" value={form.lead_name}
-              onChange={e => setForm(f => ({ ...f, lead_name: e.target.value }))}
-              style={{ flex: 1, padding: '5px 8px', borderRadius: 6, border: '0.5px solid #e0e0dd', fontSize: 12 }} />
-            <input placeholder="Salesforce link" value={form.salesforce_link}
-              onChange={e => setForm(f => ({ ...f, salesforce_link: e.target.value }))}
-              style={{ flex: 1, padding: '5px 8px', borderRadius: 6, border: '0.5px solid #e0e0dd', fontSize: 12 }} />
-            <button onClick={addLead} disabled={saving || !form.lead_name.trim()}
-              style={{ padding: '5px 10px', borderRadius: 6, fontSize: 12, fontWeight: 600, border: 'none', background: '#111', color: '#fff', cursor: 'pointer' }}>
-              Add
-            </button>
-          </div>
-          {leads.length === 0 ? (
-            <div style={{ fontSize: 11, color: '#bbb' }}>No leads created in this territory yet</div>
-          ) : leads.map(l => (
-            <div key={l.id} style={{ fontSize: 12, marginBottom: 4 }}>
-              {l.salesforce_link
-                ? <a href={l.salesforce_link} target="_blank" rel="noreferrer" style={{ color: '#2563eb', textDecoration: 'none' }}>{l.lead_name}</a>
-                : <span style={{ color: '#111' }}>{l.lead_name}</span>}
-            </div>
-          ))}
+    <div style={{ marginTop: 28, background: '#fff', border: '0.5px solid #e8e8e4', borderRadius: 12, padding: 16 }}>
+      <div style={{ fontSize: 13, fontWeight: 700, color: '#111', marginBottom: 10 }}>Leads created</div>
+      <div style={{ display: 'flex', gap: 6, marginBottom: 12 }}>
+        <input placeholder="Lead / company name" value={form.lead_name}
+          onChange={e => setForm(f => ({ ...f, lead_name: e.target.value }))}
+          style={{ flex: 1, padding: '6px 8px', borderRadius: 6, border: '0.5px solid #e0e0dd', fontSize: 12 }} />
+        <input placeholder="Salesforce link" value={form.salesforce_link}
+          onChange={e => setForm(f => ({ ...f, salesforce_link: e.target.value }))}
+          style={{ flex: 1, padding: '6px 8px', borderRadius: 6, border: '0.5px solid #e0e0dd', fontSize: 12 }} />
+        <button onClick={addLead} disabled={saving || !form.lead_name.trim()}
+          style={{ padding: '6px 12px', borderRadius: 6, fontSize: 12, fontWeight: 600, border: 'none', background: '#111', color: '#fff', cursor: 'pointer' }}>
+          Add
+        </button>
+      </div>
+      {leads === null ? (
+        <div style={{ fontSize: 12, color: '#bbb' }}>Loading leads…</div>
+      ) : leads.length === 0 ? (
+        <div style={{ fontSize: 12, color: '#bbb' }}>No leads created yet</div>
+      ) : leads.map(l => (
+        <div key={l.id} style={{ display: 'flex', justifyContent: 'space-between', gap: 12, fontSize: 12, padding: '6px 0', borderTop: '0.5px solid #f0f0ee' }}>
+          {l.salesforce_link
+            ? <a href={l.salesforce_link} target="_blank" rel="noreferrer" style={{ color: '#2563eb', textDecoration: 'none' }}>{l.lead_name}</a>
+            : <span style={{ color: '#111' }}>{l.lead_name}</span>}
+          <span style={{ color: '#999', whiteSpace: 'nowrap' }}>{fmt(l.created_at)}</span>
         </div>
-      )}
+      ))}
     </div>
   );
 }
@@ -216,6 +213,8 @@ export default function PortfolioOverview() {
           ))}
         </div>
       )}
+
+      <LeadsPanel />
     </div>
   );
 }
@@ -346,7 +345,6 @@ function TerritoryCard({ territory }) {
       )}
 
       <NewsPanel territoryName={name} />
-      <LeadsPanel territory={territory} />
     </div>
   );
 }
