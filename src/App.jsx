@@ -20,7 +20,7 @@ const Teams        = lazy(() => import('./pages/Teams'));
 const Analytics    = lazy(() => import('./pages/Analytics'));
 const Leaderboard  = lazy(() => import('./pages/Leaderboard'));
 const Settings     = lazy(() => import('./pages/Settings'));
-const UsersAdmin   = lazy(() => import('./pages/UsersAdmin'));
+const TeamMembersPage = lazy(() => import('./pages/TeamMembersPage'));
 const Templates    = lazy(() => import('./pages/Templates'));
 const Reports      = lazy(() => import('./pages/Reports'));
 const ContactDetail= lazy(() => import('./pages/ContactDetail'));
@@ -134,7 +134,7 @@ export default function App() {
               <Route path="analytics" element={<Analytics />} />
               <Route path="leaderboard" element={<Leaderboard />} />
               <Route path="settings" element={<Settings />} />
-              <Route path="users" element={<UsersAdmin />} />
+              <Route path="users" element={<TeamMembersPage />} />
               <Route path="templates" element={<Templates />} />
               <Route path="reports" element={<Reports />} />
               <Route path="lists" element={<Lists />} />
