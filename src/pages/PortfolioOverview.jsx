@@ -115,6 +115,7 @@ function LeadsPanel() {
   const [leads, setLeads] = useState(null);
   const [summary, setSummary] = useState(null); // [{owner_id, full_name, leads_count, target, total_opps, total_won, total_revenue}]
   const [targetDrafts, setTargetDrafts] = useState({});
+  const [editingTargets, setEditingTargets] = useState({}); // owner_id -> true while admin edits its targets
   const [linkDrafts, setLinkDrafts] = useState({}); // id -> link text being typed
   const [editingLink, setEditingLink] = useState({}); // id -> true when changing an existing link
   const [savingId, setSavingId] = useState(null);
@@ -135,22 +136,40 @@ function LeadsPanel() {
     loadSummary();
   }, [user?.id]);
 
-  async function saveTarget(row) {
-    const raw = targetDrafts[row.owner_id];
-    if (raw === undefined || raw === '') return;
-    const n = parseInt(raw, 10);
-    if (Number.isNaN(n) || n < 0) { setMsg('Enter a valid target'); return; }
-    const { error } = await supabase.rpc('set_portfolio_target', { p_owner: row.owner_id, p_target: n });
+  // targetDrafts[owner_id] = { leads, opps, won, revenue } as typed by the admin.
+  function setDraft(ownerId, field, value) {
+    setTargetDrafts(d => ({ ...d, [ownerId]: { ...(d[ownerId] || {}), [field]: value } }));
+  }
+
+  async function saveTargets(row) {
+    const d = targetDrafts[row.owner_id] || {};
+    const val = (field, current) => (d[field] === undefined || d[field] === '' ? (current ?? 0) : Number(d[field]));
+    const vals = {
+      leads: parseInt(val('leads', row.target), 10),
+      opps: parseInt(val('opps', row.opps_target), 10),
+      won: parseInt(val('won', row.won_target), 10),
+      revenue: Number(val('revenue', row.revenue_target)),
+    };
+    if (Object.values(vals).some(v => Number.isNaN(v) || v < 0)) { setMsg('Enter valid targets (0 or more)'); return; }
+    const { error } = await supabase.rpc('set_portfolio_target', {
+      p_owner: row.owner_id, p_leads: vals.leads, p_opps: vals.opps, p_won: vals.won, p_revenue: vals.revenue,
+    });
     if (error) { setMsg(error.message); return; }
-    setMsg(`Target saved for ${row.full_name || 'SDR'}`);
-    setTargetDrafts(d => { const x = { ...d }; delete x[row.owner_id]; return x; });
+    setMsg(`Targets saved for ${row.full_name || 'SDR'}`);
+    setTargetDrafts(x => { const n = { ...x }; delete n[row.owner_id]; return n; });
+    setEditingTargets(e => ({ ...e, [row.owner_id]: false }));
     loadSummary();
   }
 
   const mine = summary?.find(r => r.owner_id === user?.id);
   const myCount = mine?.leads_count ?? (leads ? leads.length : 0);
-  const myTarget = mine?.target;
-  const pct = myTarget ? Math.min(100, Math.round((myCount / myTarget) * 100)) : 0;
+  const ratio = (actual, target) => (target ? Math.min(100, Math.round((Number(actual || 0) / Number(target)) * 100)) : 0);
+  const metricRows = mine ? [
+    { label: 'Leads generated', actual: mine.leads_count, target: mine.target, fmt: v => v },
+    { label: 'Opportunities', actual: mine.total_opps, target: mine.opps_target, fmt: v => v },
+    { label: 'Won', actual: mine.total_won, target: mine.won_target, fmt: v => v },
+    { label: 'Won revenue', actual: mine.total_revenue, target: mine.revenue_target, fmt: v => `$${Number(v || 0).toLocaleString('en-US', { maximumFractionDigits: 0 })}` },
+  ] : [];
 
   async function saveLink(lead) {
     const link = (linkDrafts[lead.id] ?? '').trim();
@@ -187,52 +206,72 @@ function LeadsPanel() {
 
       {!isAdmin && (
         <div style={{ marginBottom: 14, padding: 12, borderRadius: 8, background: '#f8f8f6' }}>
-          <div style={{ display: 'flex', alignItems: 'baseline', gap: 6 }}>
-            <span style={{ fontSize: 22, fontWeight: 700, color: '#111' }}>{myCount}</span>
-            <span style={{ fontSize: 12, color: '#888' }}>
-              {myTarget != null ? `of ${myTarget} target` : 'leads generated · no target set yet'}
-            </span>
-          </div>
-          {myTarget != null && (
-            <div style={{ marginTop: 8, height: 6, borderRadius: 3, background: '#e5e5e2', overflow: 'hidden' }}>
-              <div style={{ width: `${pct}%`, height: '100%', background: pct >= 100 ? '#16a34a' : '#2563eb' }} />
+          {metricRows.map(m => (
+            <div key={m.label} style={{ padding: '6px 0', borderTop: '0.5px solid #ebebe8' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, color: '#555' }}>
+                <span>{m.label}</span>
+                <span>
+                  <strong style={{ color: '#111' }}>{m.fmt(m.actual)}</strong>
+                  <span style={{ color: '#888' }}> / {m.target != null && Number(m.target) > 0 ? m.fmt(m.target) : 'no target'}</span>
+                </span>
+              </div>
+              {m.target != null && Number(m.target) > 0 && (
+                <div style={{ marginTop: 5, height: 5, borderRadius: 3, background: '#e5e5e2', overflow: 'hidden' }}>
+                  <div style={{ width: `${ratio(m.actual, m.target)}%`, height: '100%', background: ratio(m.actual, m.target) >= 100 ? '#16a34a' : '#2563eb' }} />
+                </div>
+              )}
             </div>
-          )}
-          <div style={{ marginTop: 10, display: 'flex', gap: 18, fontSize: 12, color: '#555' }}>
-            <span>Opportunities <strong>{mine?.total_opps ?? 0}</strong></span>
-            <span>Won <strong>{mine?.total_won ?? 0}</strong></span>
-            <span>Pipeline <strong>{money(mine?.total_pipeline)}</strong></span>
-            <span>Won revenue <strong>{money(mine?.total_revenue)}</strong></span>
-          </div>
+          ))}
+          <div style={{ marginTop: 6, fontSize: 11, color: '#999' }}>Pipeline {money(mine?.total_pipeline)} · targets are set by your admin</div>
         </div>
       )}
 
       {isAdmin && summary && (
         <div style={{ marginBottom: 14 }}>
           <div style={{ fontSize: 11, fontWeight: 700, color: '#555', textTransform: 'uppercase', letterSpacing: 0.3, marginBottom: 6 }}>SDR targets</div>
-          <div style={{ display: 'grid', gridTemplateColumns: '1.3fr 0.6fr 0.5fr 0.5fr 0.9fr 0.9fr 1.4fr', gap: 8, fontSize: 11, color: '#888', padding: '4px 0' }}>
-            <span>SDR</span><span>Leads</span><span>Opps</span><span>Won</span><span>Pipeline</span><span>Won revenue</span><span>Target</span>
+          <div style={{ display: 'grid', gridTemplateColumns: '1.4fr 1fr 1fr 1fr 1.1fr 0.6fr', gap: 8, fontSize: 11, color: '#888', padding: '4px 0' }}>
+            <span>SDR</span><span>Leads (target)</span><span>Opps (target)</span><span>Won (target)</span><span>Won revenue (target)</span><span></span>
           </div>
-          {summary.map(r => (
-            <div key={r.owner_id} style={{ display: 'grid', gridTemplateColumns: '1.3fr 0.6fr 0.5fr 0.5fr 0.9fr 0.9fr 1.4fr', gap: 8, alignItems: 'center', fontSize: 12, padding: '6px 0', borderTop: '0.5px solid #f0f0ee' }}>
-              <span style={{ color: '#111' }}>{r.full_name || 'SDR'}</span>
-              <span style={{ color: '#555' }}>{r.leads_count}</span>
-              <span style={{ color: '#555' }}>{r.total_opps}</span>
-              <span style={{ color: '#555' }}>{r.total_won}</span>
-              <span style={{ color: '#555' }}>{money(r.total_pipeline)}</span>
-              <span style={{ color: '#555' }}>{money(r.total_revenue)}</span>
-              <span style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-                <span style={{ color: '#888', minWidth: 52 }}>{r.target != null ? `${r.target}` : 'none'}</span>
-                <input type="number" min="0" placeholder="Set" value={targetDrafts[r.owner_id] ?? ''}
-                  onChange={e => setTargetDrafts(d => ({ ...d, [r.owner_id]: e.target.value }))}
-                  style={{ width: 64, ...inputStyle }} />
-                <button onClick={() => saveTarget(r)}
-                  style={{ padding: '4px 10px', borderRadius: 6, fontSize: 12, fontWeight: 600, border: 'none', background: '#111', color: '#fff', cursor: 'pointer' }}>
-                  Set
-                </button>
-              </span>
-            </div>
-          ))}
+          {summary.map(r => {
+            const isEditing = !!editingTargets[r.owner_id];
+            const d = targetDrafts[r.owner_id] || {};
+            const cell = (actual, target, fmt) => (
+              <span style={{ color: '#555' }}>{fmt(actual)} <span style={{ color: '#999' }}>({target != null && Number(target) > 0 ? fmt(target) : 'none'})</span></span>
+            );
+            const tInput = (field, placeholder, cur) => (
+              <input type="number" min="0" placeholder={placeholder}
+                value={d[field] ?? (cur ?? '')}
+                onChange={e => setDraft(r.owner_id, field, e.target.value)}
+                style={{ width: '100%', boxSizing: 'border-box', ...inputStyle }} />
+            );
+            return (
+              <div key={r.owner_id} style={{ borderTop: '0.5px solid #f0f0ee', padding: '6px 0' }}>
+                <div style={{ display: 'grid', gridTemplateColumns: '1.4fr 1fr 1fr 1fr 1.1fr 0.6fr', gap: 8, alignItems: 'center', fontSize: 12 }}>
+                  <span style={{ color: '#111' }}>{r.full_name || 'SDR'}</span>
+                  {cell(r.leads_count, r.target, v => v)}
+                  {cell(r.total_opps, r.opps_target, v => v)}
+                  {cell(r.total_won, r.won_target, v => v)}
+                  {cell(r.total_revenue, r.revenue_target, money)}
+                  <button onClick={() => setEditingTargets(e => ({ ...e, [r.owner_id]: !isEditing }))}
+                    style={{ padding: '4px 8px', borderRadius: 6, fontSize: 11, border: '0.5px solid #e0e0dd', background: '#fff', cursor: 'pointer', color: '#333' }}>
+                    {isEditing ? 'Close' : 'Targets'}
+                  </button>
+                </div>
+                {isEditing && (
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr 1fr auto', gap: 8, alignItems: 'center', marginTop: 8 }}>
+                    {tInput('leads', 'Leads', r.target)}
+                    {tInput('opps', 'Opps', r.opps_target)}
+                    {tInput('won', 'Won', r.won_target)}
+                    {tInput('revenue', 'Won revenue $', r.revenue_target)}
+                    <button onClick={() => saveTargets(r)}
+                      style={{ padding: '5px 12px', borderRadius: 6, fontSize: 12, fontWeight: 600, border: 'none', background: '#111', color: '#fff', cursor: 'pointer' }}>
+                      Save
+                    </button>
+                  </div>
+                )}
+              </div>
+            );
+          })}
           {msg && <div style={{ fontSize: 11, color: '#555', marginTop: 6 }}>{msg}</div>}
         </div>
       )}
