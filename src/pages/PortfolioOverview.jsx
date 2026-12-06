@@ -3,6 +3,117 @@ import { supabase } from '../lib/supabase';
 import { useAuth } from '../context/AuthContext';
 import { US_STATES, COUNTRIES, WEATHER_CODES, canonicalTerritoryName } from '../constants/territoryGeo';
 
+// Region news is proxied through the region-news edge function on the staging
+// Supabase project, because Google News RSS has no CORS headers for browsers.
+const REGION_NEWS_URL = 'https://mvqtfkckffnvazzicrqx.supabase.co/functions/v1/region-news';
+const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im12cXRma2NrZmZudmF6emljcnF4Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQ0OTQ4NjIsImV4cCI6MjExMDA3MDg2Mn0.O9oLhHll6nYIH4j91BNCOABCGfqc2lBpMvlaYO3GFsU';
+
+function NewsPanel({ territoryName }) {
+  const [items, setItems] = useState(null);
+  const [err, setErr] = useState('');
+
+  useEffect(() => {
+    let cancelled = false;
+    fetch(`${REGION_NEWS_URL}?region=${encodeURIComponent(territoryName)}`, {
+      headers: { apikey: SUPABASE_ANON_KEY, Authorization: `Bearer ${SUPABASE_ANON_KEY}` },
+    })
+      .then(r => r.json())
+      .then(d => {
+        if (cancelled) return;
+        if (d.error) { setErr(d.error); setItems([]); return; }
+        setItems(d.items || []);
+      })
+      .catch(() => { if (!cancelled) { setErr('News unavailable'); setItems([]); } });
+    return () => { cancelled = true; };
+  }, [territoryName]);
+
+  return (
+    <div style={{ borderTop: '0.5px solid #f0f0ee', paddingTop: 10, marginTop: 10 }}>
+      <div style={{ fontSize: 11, fontWeight: 700, color: '#555', marginBottom: 6, textTransform: 'uppercase', letterSpacing: 0.3 }}>
+        Testing & enterprise news
+      </div>
+      {items === null ? (
+        <div style={{ fontSize: 11, color: '#bbb' }}>Loading news…</div>
+      ) : items.length === 0 ? (
+        <div style={{ fontSize: 11, color: '#bbb' }}>{err ? err : 'No recent news for this region'}</div>
+      ) : items.slice(0, 3).map((it, i) => (
+        <div key={i} style={{ fontSize: 12, marginBottom: 5 }}>
+          <a href={it.link} target="_blank" rel="noreferrer" style={{ color: '#2563eb', textDecoration: 'none' }}>{it.title}</a>
+          {it.source && <span style={{ color: '#aaa' }}> · {it.source}</span>}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function LeadsPanel({ territory }) {
+  const { user } = useAuth();
+  const [leads, setLeads] = useState([]);
+  const [form, setForm] = useState({ lead_name: '', salesforce_link: '' });
+  const [saving, setSaving] = useState(false);
+  const [open, setOpen] = useState(false);
+
+  useEffect(() => {
+    if (!open) return;
+    supabase.from('portfolio_leads').select('*')
+      .eq('owner_id', user.id)
+      .eq('territory_type', territory.isState ? 'state' : 'country')
+      .eq('territory_name', territory.name)
+      .order('created_at', { ascending: false })
+      .then(({ data }) => setLeads(data || []));
+  }, [open, territory.name, territory.isState, user.id]);
+
+  async function addLead() {
+    if (!form.lead_name.trim()) return;
+    setSaving(true);
+    const { data, error } = await supabase.from('portfolio_leads').insert({
+      owner_id: user.id,
+      territory_type: territory.isState ? 'state' : 'country',
+      territory_name: territory.name,
+      lead_name: form.lead_name.trim(),
+      salesforce_link: form.salesforce_link.trim() || null,
+    }).select().single();
+    if (!error && data) {
+      setLeads(l => [data, ...l]);
+      setForm({ lead_name: '', salesforce_link: '' });
+    }
+    setSaving(false);
+  }
+
+  return (
+    <div style={{ borderTop: '0.5px solid #f0f0ee', paddingTop: 10, marginTop: 10 }}>
+      <button onClick={() => setOpen(o => !o)} style={{ fontSize: 11, fontWeight: 700, color: '#555', background: 'none', border: 'none', padding: 0, cursor: 'pointer', textTransform: 'uppercase', letterSpacing: 0.3 }}>
+        Leads created {open ? '▴' : '▾'}
+      </button>
+      {open && (
+        <div style={{ marginTop: 8 }}>
+          <div style={{ display: 'flex', gap: 6, marginBottom: 8 }}>
+            <input placeholder="Lead / company name" value={form.lead_name}
+              onChange={e => setForm(f => ({ ...f, lead_name: e.target.value }))}
+              style={{ flex: 1, padding: '5px 8px', borderRadius: 6, border: '0.5px solid #e0e0dd', fontSize: 12 }} />
+            <input placeholder="Salesforce link" value={form.salesforce_link}
+              onChange={e => setForm(f => ({ ...f, salesforce_link: e.target.value }))}
+              style={{ flex: 1, padding: '5px 8px', borderRadius: 6, border: '0.5px solid #e0e0dd', fontSize: 12 }} />
+            <button onClick={addLead} disabled={saving || !form.lead_name.trim()}
+              style={{ padding: '5px 10px', borderRadius: 6, fontSize: 12, fontWeight: 600, border: 'none', background: '#111', color: '#fff', cursor: 'pointer' }}>
+              Add
+            </button>
+          </div>
+          {leads.length === 0 ? (
+            <div style={{ fontSize: 11, color: '#bbb' }}>No leads created in this territory yet</div>
+          ) : leads.map(l => (
+            <div key={l.id} style={{ fontSize: 12, marginBottom: 4 }}>
+              {l.salesforce_link
+                ? <a href={l.salesforce_link} target="_blank" rel="noreferrer" style={{ color: '#2563eb', textDecoration: 'none' }}>{l.lead_name}</a>
+                : <span style={{ color: '#111' }}>{l.lead_name}</span>}
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 // ─── Portfolio Overview ─────────────────────────────────────────────────────
 // One card per state/country territory the signed-in rep owns accounts in.
 // Each card answers "what's it like there right now" so a rep can judge
@@ -233,6 +344,9 @@ function TerritoryCard({ territory }) {
           )}
         </div>
       )}
+
+      <NewsPanel territoryName={name} />
+      <LeadsPanel territory={territory} />
     </div>
   );
 }
