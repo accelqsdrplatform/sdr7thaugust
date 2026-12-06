@@ -68,6 +68,7 @@ const navByRole = {
     { to: '/apollo-import', icon: '🚀', label: 'Apollo Import' },
     { to: '/followups', icon: '🕐', label: 'Follow-ups' },
     { to: '/users', icon: '🧑‍💼', label: 'Team Members' },
+    { to: '/teams', icon: '🗺️', label: 'Territories' },
     { to: '/reports', icon: '📄', label: 'Reports' },
     { to: '/analytics', icon: '📈', label: 'Analytics' },
     { to: '/leaderboard', icon: '🏆', label: 'Leaderboard' },
