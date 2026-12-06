@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../context/AuthContext';
 import { US_STATES, COUNTRIES, WEATHER_CODES, canonicalTerritoryName } from '../constants/territoryGeo';
@@ -103,16 +104,19 @@ function NewsList({ territoryName }) {
   ));
 }
 
-// "Leads generated". Rows are created automatically (by a database trigger)
-// whenever a contact is marked Prospect. The SDR only adds the Salesforce link.
+// "Lead overview". Rows are created automatically (by a database trigger)
+// whenever a contact is marked Prospect. The SDR adds the Salesforce link and,
+// per lead, the opportunities raised, whether it was won, and the revenue.
 // Each SDR sees their own count vs. target; admins see every SDR and set targets.
 function LeadsPanel() {
   const { user, profile } = useAuth();
+  const navigate = useNavigate();
   const isAdmin = profile?.role === 'admin';
   const [leads, setLeads] = useState(null);
-  const [summary, setSummary] = useState(null); // [{owner_id, full_name, leads_count, target}]
+  const [summary, setSummary] = useState(null); // [{owner_id, full_name, leads_count, target, total_opps, total_won, total_revenue}]
   const [targetDrafts, setTargetDrafts] = useState({});
-  const [drafts, setDrafts] = useState({}); // id -> link text being typed
+  const [linkDrafts, setLinkDrafts] = useState({}); // id -> link text being typed
+  const [editingLink, setEditingLink] = useState({}); // id -> true when changing an existing link
   const [savingId, setSavingId] = useState(null);
   const [msg, setMsg] = useState('');
 
@@ -149,24 +153,37 @@ function LeadsPanel() {
   const pct = myTarget ? Math.min(100, Math.round((myCount / myTarget) * 100)) : 0;
 
   async function saveLink(lead) {
-    const link = (drafts[lead.id] ?? lead.salesforce_link ?? '').trim() || null;
-    if (link === (lead.salesforce_link || null)) return;
+    const link = (linkDrafts[lead.id] ?? '').trim();
+    if (!link || link === lead.salesforce_link) { setEditingLink(e => ({ ...e, [lead.id]: false })); return; }
     setSavingId(lead.id);
     const { data, error } = await supabase.from('portfolio_leads')
       .update({ salesforce_link: link }).eq('id', lead.id).select().single();
     if (!error && data) {
       setLeads(ls => ls.map(l => (l.id === lead.id ? data : l)));
-      setDrafts(d => { const n = { ...d }; delete n[lead.id]; return n; });
+      setLinkDrafts(d => { const n = { ...d }; delete n[lead.id]; return n; });
+      setEditingLink(e => ({ ...e, [lead.id]: false }));
     }
     setSavingId(null);
   }
 
+  // Saves opportunities / won / revenue for one lead. Local state updates
+  // immediately so the inputs stay responsive; the DB write happens here.
+  async function saveLeadFields(lead, patch) {
+    setLeads(ls => ls.map(l => (l.id === lead.id ? { ...l, ...patch } : l)));
+    const { error } = await supabase.from('portfolio_leads').update(patch).eq('id', lead.id);
+    if (error) setMsg(error.message);
+    loadSummary();
+  }
+
   const fmt = iso => new Date(iso).toLocaleString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' });
+
+  const money = n => `$${Number(n || 0).toLocaleString('en-US', { maximumFractionDigits: 0 })}`;
+  const inputStyle = { padding: '5px 8px', borderRadius: 6, border: '0.5px solid #e0e0dd', fontSize: 12 };
 
   return (
     <div style={{ marginTop: 28, background: '#fff', border: '0.5px solid #e8e8e4', borderRadius: 12, padding: 16 }}>
-      <div style={{ fontSize: 13, fontWeight: 700, color: '#111', marginBottom: 2 }}>Leads generated</div>
-      <div style={{ fontSize: 11, color: '#999', marginBottom: 10 }}>Added automatically when a contact is marked Prospect. Add the Salesforce link.</div>
+      <div style={{ fontSize: 13, fontWeight: 700, color: '#111', marginBottom: 2 }}>Lead overview</div>
+      <div style={{ fontSize: 11, color: '#999', marginBottom: 10 }}>Added automatically when a contact is marked Prospect. Click a lead to open the contact.</div>
 
       {!isAdmin && (
         <div style={{ marginBottom: 14, padding: 12, borderRadius: 8, background: '#f8f8f6' }}>
@@ -181,21 +198,32 @@ function LeadsPanel() {
               <div style={{ width: `${pct}%`, height: '100%', background: pct >= 100 ? '#16a34a' : '#2563eb' }} />
             </div>
           )}
+          <div style={{ marginTop: 10, display: 'flex', gap: 18, fontSize: 12, color: '#555' }}>
+            <span>Opportunities <strong>{mine?.total_opps ?? 0}</strong></span>
+            <span>Won <strong>{mine?.total_won ?? 0}</strong></span>
+            <span>Revenue <strong>{money(mine?.total_revenue)}</strong></span>
+          </div>
         </div>
       )}
 
       {isAdmin && summary && (
         <div style={{ marginBottom: 14 }}>
           <div style={{ fontSize: 11, fontWeight: 700, color: '#555', textTransform: 'uppercase', letterSpacing: 0.3, marginBottom: 6 }}>SDR targets</div>
+          <div style={{ display: 'grid', gridTemplateColumns: '1.4fr 0.7fr 0.6fr 0.6fr 0.9fr 1.3fr', gap: 8, fontSize: 11, color: '#888', padding: '4px 0' }}>
+            <span>SDR</span><span>Leads</span><span>Opps</span><span>Won</span><span>Revenue</span><span>Target</span>
+          </div>
           {summary.map(r => (
-            <div key={r.owner_id} style={{ display: 'grid', gridTemplateColumns: '1.5fr 0.8fr 0.8fr auto', gap: 8, alignItems: 'center', fontSize: 12, padding: '6px 0', borderTop: '0.5px solid #f0f0ee' }}>
+            <div key={r.owner_id} style={{ display: 'grid', gridTemplateColumns: '1.4fr 0.7fr 0.6fr 0.6fr 0.9fr 1.3fr', gap: 8, alignItems: 'center', fontSize: 12, padding: '6px 0', borderTop: '0.5px solid #f0f0ee' }}>
               <span style={{ color: '#111' }}>{r.full_name || 'SDR'}</span>
-              <span style={{ color: '#555' }}>{r.leads_count} generated</span>
-              <span style={{ color: '#888' }}>{r.target != null ? `target ${r.target}` : 'no target'}</span>
-              <span style={{ display: 'flex', gap: 6 }}>
-                <input type="number" min="0" placeholder="Target" value={targetDrafts[r.owner_id] ?? ''}
+              <span style={{ color: '#555' }}>{r.leads_count}</span>
+              <span style={{ color: '#555' }}>{r.total_opps}</span>
+              <span style={{ color: '#555' }}>{r.total_won}</span>
+              <span style={{ color: '#555' }}>{money(r.total_revenue)}</span>
+              <span style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                <span style={{ color: '#888', minWidth: 52 }}>{r.target != null ? `${r.target}` : 'none'}</span>
+                <input type="number" min="0" placeholder="Set" value={targetDrafts[r.owner_id] ?? ''}
                   onChange={e => setTargetDrafts(d => ({ ...d, [r.owner_id]: e.target.value }))}
-                  style={{ width: 70, padding: '4px 6px', borderRadius: 6, border: '0.5px solid #e0e0dd', fontSize: 12 }} />
+                  style={{ width: 64, ...inputStyle }} />
                 <button onClick={() => saveTarget(r)}
                   style={{ padding: '4px 10px', borderRadius: 6, fontSize: 12, fontWeight: 600, border: 'none', background: '#111', color: '#fff', cursor: 'pointer' }}>
                   Set
@@ -212,20 +240,44 @@ function LeadsPanel() {
       ) : leads.length === 0 ? (
         <div style={{ fontSize: 12, color: '#bbb' }}>No leads generated yet</div>
       ) : leads.map(l => {
-        const value = drafts[l.id] ?? l.salesforce_link ?? '';
+        const showInput = !l.salesforce_link || editingLink[l.id];
         return (
-          <div key={l.id} style={{ display: 'grid', gridTemplateColumns: '1.2fr 1.5fr auto', gap: 10, alignItems: 'center', fontSize: 12, padding: '8px 0', borderTop: '0.5px solid #f0f0ee' }}>
+          <div key={l.id} style={{ display: 'grid', gridTemplateColumns: '1.3fr 1.2fr 0.5fr 0.4fr 0.8fr', gap: 10, alignItems: 'center', fontSize: 12, padding: '8px 0', borderTop: '0.5px solid #f0f0ee' }}>
             <div>
-              <div style={{ color: '#111', fontWeight: 600 }}>{l.lead_name}</div>
+              <button onClick={() => l.contact_id && navigate(`/contacts/${l.contact_id}`)} disabled={!l.contact_id}
+                style={{ background: 'none', border: 'none', padding: 0, cursor: l.contact_id ? 'pointer' : 'default', color: '#2563eb', fontWeight: 600, fontSize: 12, textAlign: 'left' }}>
+                {l.lead_name}
+              </button>
               <div style={{ color: '#999', fontSize: 11 }}>{fmt(l.created_at)}</div>
             </div>
-            <input placeholder="Paste Salesforce link" value={value}
-              onChange={e => setDrafts(d => ({ ...d, [l.id]: e.target.value }))}
-              onBlur={() => saveLink(l)}
-              style={{ padding: '5px 8px', borderRadius: 6, border: '0.5px solid #e0e0dd', fontSize: 12 }} />
-            <span style={{ fontSize: 11, color: savingId === l.id ? '#999' : '#16a34a', minWidth: 48 }}>
-              {savingId === l.id ? 'Saving…' : l.salesforce_link ? '✓ Linked' : ''}
-            </span>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+              {showInput ? (
+                <input placeholder="Paste Salesforce link" value={linkDrafts[l.id] ?? ''}
+                  onChange={e => setLinkDrafts(d => ({ ...d, [l.id]: e.target.value }))}
+                  onBlur={() => saveLink(l)}
+                  style={{ flex: 1, minWidth: 0, ...inputStyle }} />
+              ) : (
+                <>
+                  <a href={l.salesforce_link} target="_blank" rel="noreferrer" style={{ color: '#2563eb', textDecoration: 'none', fontSize: 12 }}>Open in Salesforce ↗</a>
+                  <button onClick={() => setEditingLink(e => ({ ...e, [l.id]: true }))}
+                    style={{ background: 'none', border: 'none', color: '#888', fontSize: 11, cursor: 'pointer', padding: 0 }}>Edit</button>
+                </>
+              )}
+              {savingId === l.id && <span style={{ fontSize: 11, color: '#999' }}>Saving…</span>}
+            </div>
+            <input type="number" min="0" placeholder="Opps" value={l.opportunities ?? 0}
+              onChange={e => setLeads(ls => ls.map(x => (x.id === l.id ? { ...x, opportunities: e.target.value } : x)))}
+              onBlur={e => saveLeadFields(l, { opportunities: Math.max(0, parseInt(e.target.value || '0', 10) || 0) })}
+              style={{ width: '100%', boxSizing: 'border-box', ...inputStyle }} />
+            <label style={{ display: 'flex', alignItems: 'center', gap: 4, color: '#555', fontSize: 11 }}>
+              <input type="checkbox" checked={!!l.won}
+                onChange={e => saveLeadFields(l, { won: e.target.checked })} />
+              Won
+            </label>
+            <input type="number" min="0" placeholder="Revenue" value={l.revenue ?? 0}
+              onChange={e => setLeads(ls => ls.map(x => (x.id === l.id ? { ...x, revenue: e.target.value } : x)))}
+              onBlur={e => saveLeadFields(l, { revenue: Math.max(0, Number(e.target.value || 0) || 0) })}
+              style={{ width: '100%', boxSizing: 'border-box', ...inputStyle }} />
           </div>
         );
       })}
@@ -292,10 +344,16 @@ export default function PortfolioOverview() {
           }
           counts[key] = (counts[key] || 0) + 1;
         });
-        const list = Object.entries(counts).map(([key, count]) => {
-          const [kind, name] = key.split(/:(.+)/);
-          return { name, isState: kind === 'state', count };
-        }).sort((a, b) => b.count - a.count);
+        // Only the territories assigned to this SDR (admin "Territories" table),
+        // not every state/country that happens to appear on their accounts.
+        const { data: assigned, error: aErr } = await supabase
+          .from('territories').select('unit_type, unit_value').eq('owner_id', user.id);
+        if (aErr) throw aErr;
+        const list = (assigned || []).map(a => {
+          const isState = a.unit_type === 'state';
+          const name = canonicalTerritoryName(a.unit_value || '');
+          return { name, isState, count: counts[(isState ? 'state:' : 'country:') + name] || 0 };
+        }).sort((a, b) => a.name.localeCompare(b.name));
         if (!cancelled) setTerritories(list);
       } catch (e) {
         if (!cancelled) setError(e.message || String(e));
@@ -326,7 +384,7 @@ export default function PortfolioOverview() {
         <div style={{ textAlign: 'center', padding: 48, color: '#aaa', fontSize: 14 }}>Loading your territories…</div>
       ) : territories.length === 0 ? (
         <div style={{ textAlign: 'center', padding: 48, color: '#aaa', fontSize: 14 }}>
-          No state or country is set on any of your accounts yet — add one from the Accounts page and it'll show up here.
+          No territories are assigned to you yet. Your admin assigns states and countries under Team Members → Territories.
         </div>
       ) : (
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))', gap: 16 }}>
