@@ -109,9 +109,13 @@ export default function Sidebar() {
   // the scorecard route is now open to an owner viewing their own target_id,
   // but there was no nav entry pointing at it. Inject one right after
   // Dashboard rather than adding a whole new navByRole set just for this.
-  const nav = role === 'owner' && user?.id
-    ? [baseNav[0], { to: '/scorecard/' + user.id, icon: '📊', label: 'My Scorecard' }, ...baseNav.slice(1)]
-    : baseNav;
+  // Portfolio Overview always sits at the top of the menu, above Dashboard.
+  const portfolioItems = baseNav.filter(item => item.to === '/portfolio');
+  const otherItems = baseNav.filter(item => item.to !== '/portfolio');
+  const withScorecard = role === 'owner' && user?.id
+    ? [otherItems[0], { to: '/scorecard/' + user.id, icon: '📊', label: 'My Scorecard' }, ...otherItems.slice(1)]
+    : otherItems;
+  const nav = [...portfolioItems, ...withScorecard];
   const meta = roleMeta[role] || roleMeta.owner;
 
   const linkStyle = (isActive) => ({
