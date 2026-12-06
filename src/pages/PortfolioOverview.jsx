@@ -46,14 +46,13 @@ function NewsPanel({ territoryName }) {
   );
 }
 
-// Standalone "Leads created" list -- not tied to any territory. The SDR keeps
-// their own running list here; each entry shows when it was added and links
-// to the Salesforce record.
+// "Leads generated" list. Rows are created automatically (by a database trigger)
+// whenever a contact is marked Prospect. The SDR only adds the Salesforce link.
 function LeadsPanel() {
   const { user } = useAuth();
   const [leads, setLeads] = useState(null);
-  const [form, setForm] = useState({ lead_name: '', salesforce_link: '' });
-  const [saving, setSaving] = useState(false);
+  const [drafts, setDrafts] = useState({}); // id -> link text being typed
+  const [savingId, setSavingId] = useState(null);
 
   useEffect(() => {
     if (!user?.id) return;
@@ -63,50 +62,47 @@ function LeadsPanel() {
       .then(({ data }) => setLeads(data || []));
   }, [user?.id]);
 
-  async function addLead() {
-    if (!form.lead_name.trim()) return;
-    setSaving(true);
-    const { data, error } = await supabase.from('portfolio_leads').insert({
-      owner_id: user.id,
-      lead_name: form.lead_name.trim(),
-      salesforce_link: form.salesforce_link.trim() || null,
-    }).select().single();
+  async function saveLink(lead) {
+    const link = (drafts[lead.id] ?? lead.salesforce_link ?? '').trim() || null;
+    if (link === (lead.salesforce_link || null)) return;
+    setSavingId(lead.id);
+    const { data, error } = await supabase.from('portfolio_leads')
+      .update({ salesforce_link: link }).eq('id', lead.id).select().single();
     if (!error && data) {
-      setLeads(l => [data, ...(l || [])]);
-      setForm({ lead_name: '', salesforce_link: '' });
+      setLeads(ls => ls.map(l => (l.id === lead.id ? data : l)));
+      setDrafts(d => { const n = { ...d }; delete n[lead.id]; return n; });
     }
-    setSaving(false);
+    setSavingId(null);
   }
 
   const fmt = iso => new Date(iso).toLocaleString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' });
 
   return (
     <div style={{ marginTop: 28, background: '#fff', border: '0.5px solid #e8e8e4', borderRadius: 12, padding: 16 }}>
-      <div style={{ fontSize: 13, fontWeight: 700, color: '#111', marginBottom: 10 }}>Leads created</div>
-      <div style={{ display: 'flex', gap: 6, marginBottom: 12 }}>
-        <input placeholder="Lead / company name" value={form.lead_name}
-          onChange={e => setForm(f => ({ ...f, lead_name: e.target.value }))}
-          style={{ flex: 1, padding: '6px 8px', borderRadius: 6, border: '0.5px solid #e0e0dd', fontSize: 12 }} />
-        <input placeholder="Salesforce link" value={form.salesforce_link}
-          onChange={e => setForm(f => ({ ...f, salesforce_link: e.target.value }))}
-          style={{ flex: 1, padding: '6px 8px', borderRadius: 6, border: '0.5px solid #e0e0dd', fontSize: 12 }} />
-        <button onClick={addLead} disabled={saving || !form.lead_name.trim()}
-          style={{ padding: '6px 12px', borderRadius: 6, fontSize: 12, fontWeight: 600, border: 'none', background: '#111', color: '#fff', cursor: 'pointer' }}>
-          Add
-        </button>
-      </div>
+      <div style={{ fontSize: 13, fontWeight: 700, color: '#111', marginBottom: 2 }}>Leads generated</div>
+      <div style={{ fontSize: 11, color: '#999', marginBottom: 10 }}>Added automatically when a contact is marked Prospect. Add the Salesforce link.</div>
       {leads === null ? (
         <div style={{ fontSize: 12, color: '#bbb' }}>Loading leads…</div>
       ) : leads.length === 0 ? (
-        <div style={{ fontSize: 12, color: '#bbb' }}>No leads created yet</div>
-      ) : leads.map(l => (
-        <div key={l.id} style={{ display: 'flex', justifyContent: 'space-between', gap: 12, fontSize: 12, padding: '6px 0', borderTop: '0.5px solid #f0f0ee' }}>
-          {l.salesforce_link
-            ? <a href={l.salesforce_link} target="_blank" rel="noreferrer" style={{ color: '#2563eb', textDecoration: 'none' }}>{l.lead_name}</a>
-            : <span style={{ color: '#111' }}>{l.lead_name}</span>}
-          <span style={{ color: '#999', whiteSpace: 'nowrap' }}>{fmt(l.created_at)}</span>
-        </div>
-      ))}
+        <div style={{ fontSize: 12, color: '#bbb' }}>No leads generated yet</div>
+      ) : leads.map(l => {
+        const value = drafts[l.id] ?? l.salesforce_link ?? '';
+        return (
+          <div key={l.id} style={{ display: 'grid', gridTemplateColumns: '1.2fr 1.5fr auto', gap: 10, alignItems: 'center', fontSize: 12, padding: '8px 0', borderTop: '0.5px solid #f0f0ee' }}>
+            <div>
+              <div style={{ color: '#111', fontWeight: 600 }}>{l.lead_name}</div>
+              <div style={{ color: '#999', fontSize: 11 }}>{fmt(l.created_at)}</div>
+            </div>
+            <input placeholder="Paste Salesforce link" value={value}
+              onChange={e => setDrafts(d => ({ ...d, [l.id]: e.target.value }))}
+              onBlur={() => saveLink(l)}
+              style={{ padding: '5px 8px', borderRadius: 6, border: '0.5px solid #e0e0dd', fontSize: 12 }} />
+            <span style={{ fontSize: 11, color: savingId === l.id ? '#999' : '#16a34a', minWidth: 48 }}>
+              {savingId === l.id ? 'Saving…' : l.salesforce_link ? '✓ Linked' : ''}
+            </span>
+          </div>
+        );
+      })}
     </div>
   );
 }
