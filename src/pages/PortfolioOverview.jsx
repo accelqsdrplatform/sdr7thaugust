@@ -108,6 +108,8 @@ function NewsList({ territoryName }) {
 // whenever a contact is marked Prospect. The SDR adds the Salesforce link and,
 // per lead, the opportunities raised, whether it was won, and the revenue.
 // Each SDR sees their own count vs. target; admins see every SDR and set targets.
+const OPP_STAGES = ['First call done', 'POC', 'Trial', 'Negotiation', 'On hold'];
+
 function LeadsPanel() {
   const { user, profile } = useAuth();
   const navigate = useNavigate();
@@ -283,7 +285,7 @@ function LeadsPanel() {
       ) : leads.map(l => {
         const showInput = !l.salesforce_link || editingLink[l.id];
         return (
-          <div key={l.id} style={{ display: 'grid', gridTemplateColumns: '1.3fr 1.2fr 0.5fr 0.4fr 0.8fr', gap: 10, alignItems: 'center', fontSize: 12, padding: '8px 0', borderTop: '0.5px solid #f0f0ee' }}>
+          <div key={l.id} style={{ display: 'grid', gridTemplateColumns: '1.3fr 1.2fr 0.6fr 1fr 0.9fr 0.5fr 0.8fr', gap: 10, alignItems: 'center', fontSize: 12, padding: '8px 0', borderTop: '0.5px solid #f0f0ee' }}>
             <div>
               <button onClick={() => l.contact_id && navigate(`/contacts/${l.contact_id}`)} disabled={!l.contact_id}
                 style={{ background: 'none', border: 'none', padding: 0, cursor: l.contact_id ? 'pointer' : 'default', color: '#2563eb', fontWeight: 600, fontSize: 12, textAlign: 'left' }}>
@@ -306,10 +308,23 @@ function LeadsPanel() {
               )}
               {savingId === l.id && <span style={{ fontSize: 11, color: '#999' }}>Saving…</span>}
             </div>
-            <input type="number" min="0" placeholder="Opps" value={l.opportunities ?? 0}
-              onChange={e => setLeads(ls => ls.map(x => (x.id === l.id ? { ...x, opportunities: e.target.value } : x)))}
-              onBlur={e => saveLeadFields(l, { opportunities: Math.max(0, parseInt(e.target.value || '0', 10) || 0) })}
-              style={{ width: '100%', boxSizing: 'border-box', ...inputStyle }} />
+            <label style={{ display: 'flex', alignItems: 'center', gap: 4, color: '#555', fontSize: 11 }}>
+              <input type="checkbox" checked={!!l.is_opportunity}
+                onChange={e => saveLeadFields(l, { is_opportunity: e.target.checked })} />
+              Opportunity
+            </label>
+            {l.is_opportunity ? (
+              <select value={l.opp_stage ?? ''} onChange={e => saveLeadFields(l, { opp_stage: e.target.value || null })}
+                style={{ width: '100%', boxSizing: 'border-box', ...inputStyle }}>
+                <option value="">Stage…</option>
+                {OPP_STAGES.map(s => <option key={s} value={s}>{s}</option>)}
+              </select>
+            ) : <span />}
+            {l.is_opportunity ? (
+              <input type="date" value={l.close_date ?? ''}
+                onChange={e => saveLeadFields(l, { close_date: e.target.value || null })}
+                style={{ width: '100%', boxSizing: 'border-box', ...inputStyle }} />
+            ) : <span />}
             <label style={{ display: 'flex', alignItems: 'center', gap: 4, color: '#555', fontSize: 11 }}>
               <input type="checkbox" checked={!!l.won}
                 onChange={e => saveLeadFields(l, { won: e.target.checked })} />
