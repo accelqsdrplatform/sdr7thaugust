@@ -46,13 +46,81 @@ function NewsPanel({ territoryName }) {
   );
 }
 
-// "Leads generated" list. Rows are created automatically (by a database trigger)
+// Standalone testing & enterprise news, separate from the territory cards.
+// Pick a territory from the dropdown to see its news.
+function NewsSection({ territories }) {
+  const [selected, setSelected] = useState('');
+  const current = territories.find(t => t.name === selected) || territories[0];
+
+  useEffect(() => {
+    if (!selected && territories.length) setSelected(territories[0].name);
+  }, [territories, selected]);
+
+  return (
+    <div style={{ marginTop: 28, background: '#fff', border: '0.5px solid #e8e8e4', borderRadius: 12, padding: 16 }}>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }}>
+        <div style={{ fontSize: 13, fontWeight: 700, color: '#111' }}>Testing & enterprise news</div>
+        {territories.length > 0 && (
+          <select value={current?.name || ''} onChange={e => setSelected(e.target.value)}
+            style={{ padding: '5px 8px', borderRadius: 6, border: '0.5px solid #e0e0dd', fontSize: 12 }}>
+            {territories.map(t => <option key={(t.isState ? 'state:' : 'country:') + t.name} value={t.name}>{t.name}</option>)}
+          </select>
+        )}
+      </div>
+      {current ? <NewsList key={current.name} territoryName={current.name} /> : (
+        <div style={{ fontSize: 12, color: '#bbb' }}>No territories yet</div>
+      )}
+    </div>
+  );
+}
+
+function NewsList({ territoryName }) {
+  const [items, setItems] = useState(null);
+  const [err, setErr] = useState('');
+
+  useEffect(() => {
+    let cancelled = false;
+    fetch(`${REGION_NEWS_URL}?region=${encodeURIComponent(territoryName)}`, {
+      headers: { apikey: SUPABASE_ANON_KEY, Authorization: `Bearer ${SUPABASE_ANON_KEY}` },
+    })
+      .then(r => r.json())
+      .then(d => {
+        if (cancelled) return;
+        if (d.error) { setErr(d.error); setItems([]); return; }
+        setItems(d.items || []);
+      })
+      .catch(() => { if (!cancelled) { setErr('News unavailable'); setItems([]); } });
+    return () => { cancelled = true; };
+  }, [territoryName]);
+
+  if (items === null) return <div style={{ fontSize: 12, color: '#bbb' }}>Loading news…</div>;
+  if (items.length === 0) return <div style={{ fontSize: 12, color: '#bbb' }}>{err || 'No recent news for this region'}</div>;
+  return items.slice(0, 6).map((it, i) => (
+    <div key={i} style={{ fontSize: 12, padding: '6px 0', borderTop: '0.5px solid #f0f0ee' }}>
+      <a href={it.link} target="_blank" rel="noreferrer" style={{ color: '#2563eb', textDecoration: 'none' }}>{it.title}</a>
+      {it.source && <span style={{ color: '#aaa' }}> · {it.source}</span>}
+    </div>
+  ));
+}
+
+// "Leads generated". Rows are created automatically (by a database trigger)
 // whenever a contact is marked Prospect. The SDR only adds the Salesforce link.
+// Each SDR sees their own count vs. target; admins see every SDR and set targets.
 function LeadsPanel() {
-  const { user } = useAuth();
+  const { user, profile } = useAuth();
+  const isAdmin = profile?.role === 'admin';
   const [leads, setLeads] = useState(null);
+  const [summary, setSummary] = useState(null); // [{owner_id, full_name, leads_count, target}]
+  const [targetDrafts, setTargetDrafts] = useState({});
   const [drafts, setDrafts] = useState({}); // id -> link text being typed
   const [savingId, setSavingId] = useState(null);
+  const [msg, setMsg] = useState('');
+
+  function loadSummary() {
+    supabase.rpc('portfolio_lead_summary').then(({ data, error }) => {
+      if (!error) setSummary(data || []);
+    });
+  }
 
   useEffect(() => {
     if (!user?.id) return;
@@ -60,7 +128,25 @@ function LeadsPanel() {
       .eq('owner_id', user.id)
       .order('created_at', { ascending: false })
       .then(({ data }) => setLeads(data || []));
+    loadSummary();
   }, [user?.id]);
+
+  async function saveTarget(row) {
+    const raw = targetDrafts[row.owner_id];
+    if (raw === undefined || raw === '') return;
+    const n = parseInt(raw, 10);
+    if (Number.isNaN(n) || n < 0) { setMsg('Enter a valid target'); return; }
+    const { error } = await supabase.rpc('set_portfolio_target', { p_owner: row.owner_id, p_target: n });
+    if (error) { setMsg(error.message); return; }
+    setMsg(`Target saved for ${row.full_name || 'SDR'}`);
+    setTargetDrafts(d => { const x = { ...d }; delete x[row.owner_id]; return x; });
+    loadSummary();
+  }
+
+  const mine = summary?.find(r => r.owner_id === user?.id);
+  const myCount = mine?.leads_count ?? (leads ? leads.length : 0);
+  const myTarget = mine?.target;
+  const pct = myTarget ? Math.min(100, Math.round((myCount / myTarget) * 100)) : 0;
 
   async function saveLink(lead) {
     const link = (drafts[lead.id] ?? lead.salesforce_link ?? '').trim() || null;
@@ -81,6 +167,46 @@ function LeadsPanel() {
     <div style={{ marginTop: 28, background: '#fff', border: '0.5px solid #e8e8e4', borderRadius: 12, padding: 16 }}>
       <div style={{ fontSize: 13, fontWeight: 700, color: '#111', marginBottom: 2 }}>Leads generated</div>
       <div style={{ fontSize: 11, color: '#999', marginBottom: 10 }}>Added automatically when a contact is marked Prospect. Add the Salesforce link.</div>
+
+      {!isAdmin && (
+        <div style={{ marginBottom: 14, padding: 12, borderRadius: 8, background: '#f8f8f6' }}>
+          <div style={{ display: 'flex', alignItems: 'baseline', gap: 6 }}>
+            <span style={{ fontSize: 22, fontWeight: 700, color: '#111' }}>{myCount}</span>
+            <span style={{ fontSize: 12, color: '#888' }}>
+              {myTarget != null ? `of ${myTarget} target` : 'leads generated · no target set yet'}
+            </span>
+          </div>
+          {myTarget != null && (
+            <div style={{ marginTop: 8, height: 6, borderRadius: 3, background: '#e5e5e2', overflow: 'hidden' }}>
+              <div style={{ width: `${pct}%`, height: '100%', background: pct >= 100 ? '#16a34a' : '#2563eb' }} />
+            </div>
+          )}
+        </div>
+      )}
+
+      {isAdmin && summary && (
+        <div style={{ marginBottom: 14 }}>
+          <div style={{ fontSize: 11, fontWeight: 700, color: '#555', textTransform: 'uppercase', letterSpacing: 0.3, marginBottom: 6 }}>SDR targets</div>
+          {summary.map(r => (
+            <div key={r.owner_id} style={{ display: 'grid', gridTemplateColumns: '1.5fr 0.8fr 0.8fr auto', gap: 8, alignItems: 'center', fontSize: 12, padding: '6px 0', borderTop: '0.5px solid #f0f0ee' }}>
+              <span style={{ color: '#111' }}>{r.full_name || 'SDR'}</span>
+              <span style={{ color: '#555' }}>{r.leads_count} generated</span>
+              <span style={{ color: '#888' }}>{r.target != null ? `target ${r.target}` : 'no target'}</span>
+              <span style={{ display: 'flex', gap: 6 }}>
+                <input type="number" min="0" placeholder="Target" value={targetDrafts[r.owner_id] ?? ''}
+                  onChange={e => setTargetDrafts(d => ({ ...d, [r.owner_id]: e.target.value }))}
+                  style={{ width: 70, padding: '4px 6px', borderRadius: 6, border: '0.5px solid #e0e0dd', fontSize: 12 }} />
+                <button onClick={() => saveTarget(r)}
+                  style={{ padding: '4px 10px', borderRadius: 6, fontSize: 12, fontWeight: 600, border: 'none', background: '#111', color: '#fff', cursor: 'pointer' }}>
+                  Set
+                </button>
+              </span>
+            </div>
+          ))}
+          {msg && <div style={{ fontSize: 11, color: '#555', marginTop: 6 }}>{msg}</div>}
+        </div>
+      )}
+
       {leads === null ? (
         <div style={{ fontSize: 12, color: '#bbb' }}>Loading leads…</div>
       ) : leads.length === 0 ? (
@@ -210,6 +336,7 @@ export default function PortfolioOverview() {
         </div>
       )}
 
+      <NewsSection territories={territories} />
       <LeadsPanel />
     </div>
   );
@@ -340,7 +467,6 @@ function TerritoryCard({ territory }) {
         </div>
       )}
 
-      <NewsPanel territoryName={name} />
     </div>
   );
 }
