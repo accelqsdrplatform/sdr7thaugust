@@ -1,26 +1,39 @@
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
-import { Suspense, lazy } from 'react';
+import { Suspense, lazy, Component } from 'react';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import AppShell from './components/layout/AppShell';
+import { Toaster } from 'sonner';
 
 // Lazy-load every page — only downloaded when first visited
 const Login        = lazy(() => import('./pages/Login'));
+const Signup        = lazy(() => import('./pages/Signup'));
+const ForgotPassword = lazy(() => import('./pages/ForgotPassword'));
+const ResetPassword  = lazy(() => import('./pages/ResetPassword'));
+const PendingApproval = lazy(() => import('./pages/PendingApproval'));
+const MfaSetup      = lazy(() => import('./pages/MfaSetup'));
+const MfaChallenge  = lazy(() => import('./pages/MfaChallenge'));
 const Dashboard    = lazy(() => import('./pages/Dashboard'));
 const Contacts     = lazy(() => import('./pages/Contacts'));
 const FollowUps    = lazy(() => import('./pages/FollowUps'));
-const Pipeline     = lazy(() => import('./pages/Pipeline'));
 const Activity     = lazy(() => import('./pages/Activity'));
 const Teams        = lazy(() => import('./pages/Teams'));
 const Analytics    = lazy(() => import('./pages/Analytics'));
 const Leaderboard  = lazy(() => import('./pages/Leaderboard'));
 const Settings     = lazy(() => import('./pages/Settings'));
-const Sequences    = lazy(() => import('./pages/Sequences'));
+const TeamMembersPage = lazy(() => import('./pages/TeamMembersPage'));
+const Templates    = lazy(() => import('./pages/Templates'));
 const Reports      = lazy(() => import('./pages/Reports'));
 const ContactDetail= lazy(() => import('./pages/ContactDetail'));
 const Accounts     = lazy(() => import('./pages/Accounts'));
 const AccountDetail= lazy(() => import('./pages/AccountDetail'));
 const Lists        = lazy(() => import('./pages/Lists'));
+const ApolloImport  = lazy(() => import('./pages/ApolloImport'));
 const Responses    = lazy(() => import('./pages/Responses'));
+const ProspectDiscovery = lazy(() => import('./pages/ProspectDiscovery'));
+const Scorecard     = lazy(() => import('./pages/Scorecard'));
+const ScorecardPicker = lazy(() => import('./pages/ScorecardPicker'));
+const Mailboxes     = lazy(() => import('./pages/Mailboxes'));
+const PortfolioOverview = lazy(() => import('./pages/PortfolioOverview'));
 
 const PageLoader = () => (
   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '60vh', color: '#aaa', fontSize: 14 }}>
@@ -28,14 +41,61 @@ const PageLoader = () => (
   </div>
 );
 
-function ProtectedRoute({ children }) {
-  const { user, loading } = useAuth();
-  if (loading) return (
+// Belt-and-braces alongside the vite:preloadError handler in main.jsx --
+// catches any error thrown while rendering a lazy-loaded page (not just a
+// failed chunk fetch) so navigation never goes silently blank. Offers a
+// manual reload rather than looping, since this also catches real render
+// errors that a reload wouldn't fix.
+class RouteErrorBoundary extends Component {
+  constructor(props) { super(props); this.state = { hasError: false }; }
+  static getDerivedStateFromError() { return { hasError: true }; }
+  componentDidCatch(error) { console.error('Route render error:', error); }
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', height: '60vh', color: '#888', fontSize: 14, gap: 12 }}>
+          <div>Something went wrong loading this page.</div>
+          <button onClick={() => window.location.reload()} style={{ padding: '8px 16px', borderRadius: 8, border: '1px solid #ddd', background: '#fff', cursor: 'pointer', fontSize: 13 }}>
+            Reload
+          </button>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
+function FullLoader() {
+  return (
     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100vh', color: '#aaa', fontSize: 14 }}>
       Loading…
     </div>
   );
+}
+
+function ProtectedRoute({ children }) {
+  const { user, profile, loading, aalLoading, mfaEnrolled, mfaVerified } = useAuth();
+  if (loading || aalLoading) return <FullLoader />;
   if (!user) return <Navigate to="/login" replace />;
+  // A signed-up-but-not-yet-approved user has an org_hierarchy row with
+  // approved: false — block them from the app until an admin approves.
+  if (profile && profile.approved === false) return <Navigate to="/pending-approval" replace />;
+  // MFA is mandatory for every user. No verified TOTP factor yet — force
+  // enrollment. A verified factor exists but this session hasn't passed the
+  // challenge yet — force verification. Only then can the app shell render.
+  if (!mfaEnrolled) return <Navigate to="/mfa-setup" replace />;
+  if (!mfaVerified) return <Navigate to="/mfa-challenge" replace />;
+  return children;
+}
+
+// Used for the MFA setup/challenge pages themselves: requires a logged-in,
+// approved user, but deliberately does NOT run the MFA checks above —
+// otherwise an unenrolled/unverified user could never reach those pages.
+function AuthOnlyRoute({ children }) {
+  const { user, profile, loading } = useAuth();
+  if (loading) return <FullLoader />;
+  if (!user) return <Navigate to="/login" replace />;
+  if (profile && profile.approved === false) return <Navigate to="/pending-approval" replace />;
   return children;
 }
 
@@ -49,11 +109,20 @@ function PublicRoute({ children }) {
 
 export default function App() {
   return (
-    <AuthProvider>
+    <>
+      <Toaster richColors position="top-right" />
+      <AuthProvider>
       <BrowserRouter>
+        <RouteErrorBoundary>
         <Suspense fallback={<PageLoader />}>
           <Routes>
             <Route path="/login" element={<PublicRoute><Login /></PublicRoute>} />
+            <Route path="/signup" element={<PublicRoute><Signup /></PublicRoute>} />
+            <Route path="/forgot-password" element={<PublicRoute><ForgotPassword /></PublicRoute>} />
+            <Route path="/reset-password" element={<ResetPassword />} />
+            <Route path="/pending-approval" element={<PendingApproval />} />
+            <Route path="/mfa-setup" element={<AuthOnlyRoute><MfaSetup /></AuthOnlyRoute>} />
+            <Route path="/mfa-challenge" element={<AuthOnlyRoute><MfaChallenge /></AuthOnlyRoute>} />
             <Route path="/" element={<ProtectedRoute><AppShell /></ProtectedRoute>}>
               <Route index element={<Dashboard />} />
               <Route path="contacts" element={<Contacts />} />
@@ -61,21 +130,29 @@ export default function App() {
               <Route path="accounts" element={<Accounts />} />
               <Route path="accounts/:id" element={<AccountDetail />} />
               <Route path="followups" element={<FollowUps />} />
-              <Route path="pipeline" element={<Pipeline />} />
               <Route path="activity" element={<Activity />} />
               <Route path="teams" element={<Teams />} />
               <Route path="analytics" element={<Analytics />} />
               <Route path="leaderboard" element={<Leaderboard />} />
               <Route path="settings" element={<Settings />} />
-              <Route path="sequences" element={<Sequences />} />
+              <Route path="users" element={<TeamMembersPage />} />
+              <Route path="templates" element={<Templates />} />
               <Route path="reports" element={<Reports />} />
               <Route path="lists" element={<Lists />} />
+              <Route path="apollo-import" element={<ApolloImport />} />
               <Route path="responses" element={<Responses />} />
+              <Route path="prospect-discovery" element={<ProspectDiscovery />} />
+              <Route path="scorecard" element={<ScorecardPicker />} />
+              <Route path="scorecard/:userId" element={<Scorecard />} />
+              <Route path="mailboxes" element={<Mailboxes />} />
+              <Route path="portfolio" element={<PortfolioOverview />} />
             </Route>
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
         </Suspense>
+        </RouteErrorBoundary>
       </BrowserRouter>
-    </AuthProvider>
+      </AuthProvider>
+    </>
   );
 }
