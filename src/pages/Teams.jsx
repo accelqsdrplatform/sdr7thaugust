@@ -141,7 +141,7 @@ export default function Teams() {
 const P1_SOFT_CAP_STATE = 200;
 const P1_SOFT_CAP_TOTAL = 400;
 
-function TerritoriesAdmin({ hierarchy }) {
+export function TerritoriesAdmin({ hierarchy }) {
   const [rows, setRows] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
