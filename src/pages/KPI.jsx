@@ -193,6 +193,27 @@ export default function KPI() {
                     </span>
                   </div>
                 ))}
+
+                {/* Account coverage: how many accounts in this group have been touched */}
+                <div style={{ marginTop: 12, paddingTop: 10, borderTop: '0.5px solid #e8e8e4' }}>
+                  <div style={{ fontSize: 11, fontWeight: 700, color: '#555', textTransform: 'uppercase', letterSpacing: 0.3, marginBottom: 4 }}>Account coverage</div>
+                  {[
+                    { label: 'Accounts touched (in period)', value: r.accounts_touched, total: r.accounts_total },
+                    { label: 'Accounts not touched (in period)', value: r.accounts_not_touched, total: r.accounts_total },
+                    { label: 'Accounts never touched', value: r.accounts_never_touched, total: r.accounts_total, noTotal: true },
+                  ].map((c, i) => (
+                    <div key={c.label} style={{
+                      display: 'flex', justifyContent: 'space-between', fontSize: 13, color: '#555',
+                      padding: '7px 0', borderTop: i === 0 ? 'none' : '0.5px solid #f0f0ee',
+                    }}>
+                      <span>{c.label}</span>
+                      <strong style={{ color: '#111' }}>
+                        {Number(c.value || 0).toLocaleString('en-US')}
+                        {!c.noTotal && <span style={{ color: '#888', fontWeight: 400 }}> / {Number(c.total || 0).toLocaleString('en-US')}</span>}
+                      </strong>
+                    </div>
+                  ))}
+                </div>
               </div>
             );
           })}
