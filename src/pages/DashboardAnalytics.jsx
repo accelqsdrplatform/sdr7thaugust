@@ -103,6 +103,7 @@ export default function DashboardAnalytics() {
   const [tierFilter, setTierFilter] = useState('ALL');
   const [search, setSearch] = useState('');
   const [owners, setOwners] = useState([]);
+  const [myRegions, setMyRegions] = useState(null);
   const [contacts, setContacts] = useState(null);
   const [cur, setCur] = useState(null);
   const [prev, setPrev] = useState([]);
@@ -117,6 +118,14 @@ export default function DashboardAnalytics() {
       setOwners((data || []).map(r => ({ id: r.owner_id, name: r.full_name || 'SDR' })));
     });
   }, [isAdmin]);
+
+  // SDRs see only their assigned territories (admins see all regions)
+  useEffect(() => {
+    if (!user?.id || isAdmin) return;
+    supabase.from('territories').select('unit_value').eq('owner_id', user.id).then(({ data }) => {
+      setMyRegions((data || []).map(t => t.unit_value));
+    });
+  }, [user?.id, isAdmin]);
 
   // Reach: database aggregation for the current and previous windows
   useEffect(() => {
@@ -156,13 +165,16 @@ export default function DashboardAnalytics() {
   }, [user?.id]);
 
   const inScope = useMemo(() => (contacts || []).filter(c =>
+    (isAdmin || (myRegions || []).includes(regionOf(c))) &&
     (!isAdmin || !ownerId || c.owner_id === ownerId) &&
     (!regionFilter || regionOf(c) === regionFilter) &&
     (tierFilter === 'ALL' || c.accounts?.tier === tierFilter)
-  ), [contacts, isAdmin, ownerId, regionFilter, tierFilter]);
+  ), [contacts, isAdmin, ownerId, regionFilter, tierFilter, myRegions]);
 
-  const regionOptions = useMemo(() => [...new Set((contacts || []).map(regionOf))].sort(), [contacts]);
-  const ownerName = id => owners.find(o => o.id === id)?.name || id;
+  const regionOptions = useMemo(() => isAdmin
+    ? [...new Set((contacts || []).map(regionOf))].sort()
+    : [...(myRegions || [])].sort(), [contacts, isAdmin, myRegions]);
+  const ownerName = id => owners.find(o => o.id === id)?.name || (id === user?.id ? (profile?.full_name || 'Me') : id);
 
   const searchLower = search.trim().toLowerCase();
   const visibleContacts = useMemo(() => inScope.filter(c => !searchLower ||
@@ -307,7 +319,9 @@ export default function DashboardAnalytics() {
     <div style={{ padding: '24px 28px', maxWidth: 1400 }}>
       <div style={{ fontSize: 22, fontWeight: 700, color: '#111' }}>Dashboard</div>
       <div style={{ fontSize: 13, color: '#888', marginBottom: 18 }}>
-        {isAdmin && !ownerId ? 'All SDRs' : isAdmin ? ownerName(ownerId) : 'Your contacts'} · {fmtRange}
+        {isAdmin
+          ? `${!ownerId ? 'All SDRs' : ownerName(ownerId)} · All regions`
+          : `${profile?.full_name || 'Your'} · Territories: ${(myRegions || []).join(', ') || 'none assigned'}`} · {fmtRange}
       </div>
 
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center', marginBottom: 12 }}>
