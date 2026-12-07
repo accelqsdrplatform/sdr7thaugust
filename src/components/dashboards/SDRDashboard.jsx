@@ -50,7 +50,7 @@ export default function SDRDashboard() {
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4,1fr)', gap: 12, marginBottom: 20 }}>
         <MetricCard label="Active contacts" value={active.length}
           sub={`${bounced} bounced (excluded)`} subColor="#dc2626" />
-        <MetricCard label="Fresh leads" value={fresh}
+        <MetricCard label="Contacts yet to contact" value={fresh}
           sub="Ready to email" accent="#2563eb" />
         <MetricCard label="Responded" value={responded}
           sub={active.length ? `${(responded/active.length*100).toFixed(0)}% response rate` : '—'} subColor="#059669" />
