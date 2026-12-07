@@ -103,7 +103,6 @@ export default function DashboardAnalytics() {
   const [tierFilter, setTierFilter] = useState('ALL');
   const [search, setSearch] = useState('');
   const [owners, setOwners] = useState([]);
-  const [myRegions, setMyRegions] = useState(null);
   const [contacts, setContacts] = useState(null);
   const [cur, setCur] = useState(null);
   const [prev, setPrev] = useState([]);
@@ -118,14 +117,6 @@ export default function DashboardAnalytics() {
       setOwners((data || []).map(r => ({ id: r.owner_id, name: r.full_name || 'SDR' })));
     });
   }, [isAdmin]);
-
-  // SDRs see only their assigned territories (admins see all regions)
-  useEffect(() => {
-    if (!user?.id || isAdmin) return;
-    supabase.from('territories').select('unit_value').eq('owner_id', user.id).then(({ data }) => {
-      setMyRegions((data || []).map(t => t.unit_value));
-    });
-  }, [user?.id, isAdmin]);
 
   // Reach: database aggregation for the current and previous windows
   useEffect(() => {
@@ -165,15 +156,12 @@ export default function DashboardAnalytics() {
   }, [user?.id]);
 
   const inScope = useMemo(() => (contacts || []).filter(c =>
-    (isAdmin || (myRegions || []).includes(regionOf(c))) &&
     (!isAdmin || !ownerId || c.owner_id === ownerId) &&
     (!regionFilter || regionOf(c) === regionFilter) &&
     (tierFilter === 'ALL' || c.accounts?.tier === tierFilter)
-  ), [contacts, isAdmin, ownerId, regionFilter, tierFilter, myRegions]);
+  ), [contacts, isAdmin, ownerId, regionFilter, tierFilter]);
 
-  const regionOptions = useMemo(() => isAdmin
-    ? [...new Set((contacts || []).map(regionOf))].sort()
-    : [...(myRegions || [])].sort(), [contacts, isAdmin, myRegions]);
+  const regionOptions = useMemo(() => [...new Set((contacts || []).map(regionOf))].sort(), [contacts]);
   const ownerName = id => owners.find(o => o.id === id)?.name || (id === user?.id ? (profile?.full_name || 'Me') : id);
 
   const searchLower = search.trim().toLowerCase();
@@ -321,7 +309,7 @@ export default function DashboardAnalytics() {
       <div style={{ fontSize: 13, color: '#888', marginBottom: 18 }}>
         {isAdmin
           ? `${!ownerId ? 'All SDRs' : ownerName(ownerId)} · All regions`
-          : `${profile?.full_name || 'Your'} · Territories: ${(myRegions || []).join(', ') || 'none assigned'}`} · {fmtRange}
+          : `${profile?.full_name || 'Your'} · Your contacts`} · {fmtRange}
       </div>
 
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center', marginBottom: 12 }}>
