@@ -107,8 +107,6 @@ export default function DashboardAnalytics() {
   const { user, profile } = useAuth();
   const isAdmin = profile?.role === 'admin';
   const isSubAdmin = profile?.role === 'sub-admin';
-  // Whose data the page shows: admin = all / chosen owner; sub-admin = my contacts or reporters; owner = mine
-  const effOwner = isAdmin ? (ownerId || null) : (isSubAdmin ? (view === 'my' ? user?.id : (memberId || null)) : user?.id);
   const [tab, setTab] = useState('reach');
   const [period, setPeriod] = useState('week');
   const [customFrom, setCustomFrom] = useState(isoDate(new Date()));
@@ -118,6 +116,8 @@ export default function DashboardAnalytics() {
   const [tierFilter, setTierFilter] = useState('ALL');
   const [view, setView] = useState('team');   // sub-admins: 'my' or 'team'
   const [memberId, setMemberId] = useState(''); // sub-admins: one reporter in Team view
+  // Whose data the page shows: admin = all / chosen owner; sub-admin = my contacts or reporters; owner = mine
+  const effOwner = isAdmin ? (ownerId || null) : (isSubAdmin ? (view === 'my' ? user?.id : (memberId || null)) : user?.id);
   const [search, setSearch] = useState('');
   const [owners, setOwners] = useState([]);
   const [profileNames, setProfileNames] = useState({});
