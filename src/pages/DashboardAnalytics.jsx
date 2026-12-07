@@ -22,12 +22,12 @@ const TABS = [
 ];
 
 const DIMS = [
+  { key: 'sdr', label: 'By SDR' },
   { key: 'persona', label: 'By persona' },
   { key: 'pitch_type', label: 'By pitch type' },
   { key: 'campaign', label: 'By campaign' },
   { key: 'region', label: 'By region' },
   { key: 'tier', label: 'By tier' },
-  { key: 'sdr', label: 'By SDR' },
 ];
 
 const pad = n => String(n).padStart(2, '0');
