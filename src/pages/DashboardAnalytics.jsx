@@ -118,6 +118,7 @@ export default function DashboardAnalytics() {
   const [contacts, setContacts] = useState(null);
   const [cur, setCur] = useState(null);
   const [prev, setPrev] = useState([]);
+  const [summary, setSummary] = useState(null);
   const [error, setError] = useState('');
 
   const [start, end] = useMemo(() => rangeFor(period, customFrom, customTo), [period, customFrom, customTo]);
@@ -145,6 +146,21 @@ export default function DashboardAnalytics() {
       setPrev(p.data || []);
     });
   }, [user?.id, isAdmin, ownerId, regionFilter, tierFilter, start, end, prevStart, prevEnd]);
+
+  // Pipeline by stage (snapshot, not period-filtered) and responses by type (period-filtered)
+  useEffect(() => {
+    if (!user?.id) return;
+    supabase.rpc('dash_pipeline_summary', {
+      p_owner: isAdmin && ownerId ? ownerId : null,
+      p_region: regionFilter || null,
+      p_tier: tierFilter === 'ALL' ? null : tierFilter,
+      p_start: start.toISOString(),
+      p_end: end.toISOString(),
+    }).then(({ data, error: e }) => {
+      if (e) { setError(e.message); return; }
+      setSummary(data ?? { stages: {}, responses: {} });
+    });
+  }, [user?.id, isAdmin, ownerId, regionFilter, tierFilter, start, end]);
 
   // Contact and Account lists: contacts in scope (RLS limits SDRs to their own)
   useEffect(() => {
@@ -358,6 +374,41 @@ export default function DashboardAnalytics() {
       </div>
 
       {error && <div style={{ fontSize: 12, color: '#b91c1c', marginBottom: 12 }}>{error}</div>}
+
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 16, marginBottom: 16 }}>
+        <div style={{ ...card, marginBottom: 0 }}>
+          <div style={{ fontSize: 14, fontWeight: 700, color: '#111', marginBottom: 4 }}>Pipeline by stage<Info text="Current snapshot of contact status for the selected scope. It does not change with the date range." /></div>
+          <div style={{ fontSize: 11, color: '#888', marginBottom: 10 }}>Snapshot, all dates</div>
+          {summary === null ? <div style={{ fontSize: 12, color: '#bbb' }}>Loading…</div> : (
+            <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+              <tbody>
+                {[['Yet to Contact', 'yet_to_contact'], ['Fresh', 'Fresh'], ['F1', 'F1'], ['F2', 'F2'], ['F3', 'F3'], ['F4', 'F4'], ['F5', 'F5'], ['Bounced', 'bounced']].map(([label, k]) => (
+                  <tr key={k}>
+                    <td style={td}>{label}</td>
+                    <td style={{ ...td, textAlign: 'right', fontWeight: 600 }}>{num(summary.stages?.[k])}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </div>
+        <div style={{ ...card, marginBottom: 0 }}>
+          <div style={{ fontSize: 14, fontWeight: 700, color: '#111', marginBottom: 4 }}>Responses by type<Info text="Replies logged inside the selected period, grouped by response type." /></div>
+          <div style={{ fontSize: 11, color: '#888', marginBottom: 10 }}>{fmtRange}</div>
+          {summary === null ? <div style={{ fontSize: 12, color: '#bbb' }}>Loading…</div> : (
+            <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+              <tbody>
+                {[['Prospect', 'prospect'], ['Warm', 'warm'], ['Not Interested', 'not_interested'], ['Negative', 'negative']].map(([label, k]) => (
+                  <tr key={k}>
+                    <td style={td}>{label}</td>
+                    <td style={{ ...td, textAlign: 'right', fontWeight: 600 }}>{num(summary.responses?.[k])}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </div>
+      </div>
 
       {tab === 'reach' && (
         cur === null ? <div style={{ fontSize: 12, color: '#bbb' }}>Loading…</div> : DIMS.map(d => (
