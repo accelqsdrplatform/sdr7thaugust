@@ -115,7 +115,8 @@ export default function Sidebar() {
   const withScorecard = role === 'owner' && user?.id
     ? [otherItems[0], { to: '/scorecard/' + user.id, icon: '📊', label: 'My Scorecard' }, ...otherItems.slice(1)]
     : otherItems;
-  const nav = [...portfolioItems, ...withScorecard];
+  const analyticsItems = [{ to: '/dashboard-analytics', icon: '📊', label: 'Dashboard Analytics' }];
+  const nav = [...portfolioItems, ...analyticsItems, ...withScorecard];
   const meta = roleMeta[role] || roleMeta.owner;
 
   const linkStyle = (isActive) => ({
