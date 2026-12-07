@@ -36,6 +36,14 @@ const CONTACT_DIMS = [
   ...DIMS,
 ];
 
+// Account tab: account-level status by these dimensions
+const ACCOUNT_DIMS = [
+  { key: 'industry', label: 'By industry' },
+  { key: 'region', label: 'By region' },
+  { key: 'tier', label: 'By tier' },
+  { key: 'sdr', label: 'By owner' },
+];
+
 const pad = n => String(n).padStart(2, '0');
 const isoDate = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 
@@ -132,6 +140,7 @@ export default function DashboardAnalytics() {
   const [profileNames, setProfileNames] = useState({});
   const [contacts, setContacts] = useState(null);
   const [statusRows, setStatusRows] = useState(null);
+  const [accountStatusRows, setAccountStatusRows] = useState(null);
   const [cur, setCur] = useState(null);
   const [prev, setPrev] = useState([]);
   const [summary, setSummary] = useState(null);
@@ -200,6 +209,20 @@ export default function DashboardAnalytics() {
     }).then(({ data, error: e }) => {
       if (e) { setError(e.message); setStatusRows([]); return; }
       setStatusRows(data || []);
+    });
+  }, [user?.id, effOwner, regionFilter, tierFilter, viewAs]);
+
+  // Account tab: account status counts by dimension (database aggregation, scoped like Reach)
+  useEffect(() => {
+    if (!user?.id) return;
+    supabase.rpc('dash_account_status', {
+      p_owner: effOwner,
+      p_region: regionFilter || null,
+      p_tier: tierFilter === 'ALL' ? null : tierFilter,
+      p_view_as: viewAs,
+    }).then(({ data, error: e }) => {
+      if (e) { setError(e.message); setAccountStatusRows([]); return; }
+      setAccountStatusRows(data || []);
     });
   }, [user?.id, effOwner, regionFilter, tierFilter, viewAs]);
 
@@ -360,6 +383,40 @@ export default function DashboardAnalytics() {
     );
   };
 
+  const accountStatusTable = (dim) => {
+    const rows = (accountStatusRows || []).filter(r => r.dim === dim.key).sort((a, b) => Number(b.accounts) - Number(a.accounts));
+    if (!rows.length) return <div style={{ fontSize: 12, color: '#aaa' }}>No accounts in scope.</div>;
+    return (
+      <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+        <thead>
+          <tr>
+            <th style={th}>{dim.key === 'sdr' ? 'Owner' : dim.label.replace('By ', '')}</th>
+            <Th label="Accounts" />
+            <Th label="Not started" />
+            <Th label="In progress" />
+            <Th label="With responses" />
+            <Th label="Overdue" />
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map(r => {
+            const label = dim.key === 'sdr' ? ownerName(r.key) : r.key;
+            return (
+              <tr key={`${dim.key}-${r.key}`}>
+                <td style={{ ...td, fontWeight: 600 }}>{label}</td>
+                <td style={td}>{num(r.accounts)}</td>
+                <td style={td}>{num(r.not_started)}</td>
+                <td style={td}>{num(r.in_progress)}</td>
+                <td style={td}>{num(r.responded)}</td>
+                <td style={{ ...td, color: Number(r.overdue) > 0 ? '#dc2626' : '#333' }}>{num(r.overdue)}</td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    );
+  };
+
   const contactTable = () => (
     <table style={{ width: '100%', borderCollapse: 'collapse' }}>
       <thead>
@@ -475,9 +532,6 @@ export default function DashboardAnalytics() {
             {owners.map(o => <option key={o.id} value={o.id}>{o.name}</option>)}
           </select>
         )}
-        {tab === 'account' && (
-          <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search name, company or account" style={{ ...inputStyle, minWidth: 240 }} />
-        )}
       </div>
 
       {error && <div style={{ fontSize: 12, color: '#b91c1c', marginBottom: 12 }}>{error}</div>}
@@ -501,12 +555,12 @@ export default function DashboardAnalytics() {
       )}
 
       {tab === 'account' && (
-        <div style={card}>
-          <div style={{ fontSize: 13, color: '#666', marginBottom: 10 }}>
-            {contacts === null ? 'Loading accounts…' : `Showing ${Math.min(accountRows.length, 500)} of ${accountRows.length} accounts`}
+        accountStatusRows === null ? <div style={{ fontSize: 12, color: '#bbb' }}>Loading…</div> : ACCOUNT_DIMS.map(d => (
+          <div key={d.key} style={card}>
+            <div style={{ fontSize: 14, fontWeight: 700, color: '#111', marginBottom: 10 }}>{d.label}</div>
+            {accountStatusTable(d)}
           </div>
-          {contacts !== null && accountTable()}
-        </div>
+        ))
       )}
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 16, marginTop: 16, marginBottom: 16 }}>
