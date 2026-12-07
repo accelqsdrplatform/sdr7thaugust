@@ -44,8 +44,6 @@ export default function SDRDashboard() {
         <button onClick={() => setTierFilter(t => t === 'P1' ? 'P2' : t === 'P2' ? 'ALL' : 'P1')} title="Cycle: P1 → P2 → P1+P2" style={{ padding: '3px 10px', borderRadius: 20, border: '1.5px solid #e0e0e0', fontSize: 11, fontWeight: 600, cursor: 'pointer', background: tierFilter === 'P1' ? '#111' : tierFilter === 'P2' ? '#d97706' : '#2563eb', color: '#fff', marginTop: 8 }}>{tierFilter === 'ALL' ? 'P1+P2' : tierFilter}</button>
       </div>
 
-      <EmailMetricsPanel ownIds={[user.id]} />
-
       {/* KPIs */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4,1fr)', gap: 12, marginBottom: 20 }}>
         <MetricCard label="Active contacts" value={active.length}
@@ -58,8 +56,14 @@ export default function SDRDashboard() {
           sub={overdue.length > 0 ? 'Need attention now' : 'All caught up!'} subColor={overdue.length > 0 ? '#dc2626' : '#059669'} />
       </div>
 
+      {/* Email activity */}
+      <EmailMetricsPanel ownIds={[user.id]} showSummary={false} />
+
       {/* KPI page embedded in the dashboard */}
       <KPI />
+
+      {/* Pipeline by stage and responses by type */}
+      <EmailMetricsPanel ownIds={[user.id]} showActivity={false} />
     </div>
   );
 }

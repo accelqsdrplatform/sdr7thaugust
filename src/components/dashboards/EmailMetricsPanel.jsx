@@ -127,7 +127,12 @@ function StatCard({ label, value, sub, color }) {
 // custom), scoped to either the viewer's own book or their whole team.
 // Shared across SDR/POC/Manager/Director dashboards so the range picker and
 // metric definitions stay identical everywhere they appear.
-export default function EmailMetricsPanel({ ownIds, teamMembers, showToggle, defaultView, onRangeChange }) {
+//
+// showActivity / showSummary let a page place the two halves in different
+// spots: activity = stat cards + emails-by-day table; summary = pipeline by
+// stage + responses by type. Both default to true, so other dashboards are
+// unchanged.
+export default function EmailMetricsPanel({ ownIds, teamMembers, showToggle, defaultView, onRangeChange, showActivity = true, showSummary = true }) {
   const teamIds = (teamMembers || []).map(m => m.id);
   const ownerNameById = Object.fromEntries((teamMembers || []).map(m => [m.id, m.name]));
   const [range, setRange] = useState(7);
@@ -240,10 +245,12 @@ export default function EmailMetricsPanel({ ownIds, teamMembers, showToggle, def
     setLoading(false);
   }
 
+  const splitLayout = showActivity && showSummary;
+
   return (
     <div style={{ background: '#fff', border: '0.5px solid #e8e8e4', borderRadius: 12, padding: 16, marginBottom: 16 }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14, flexWrap: 'wrap', gap: 10 }}>
-        <div style={{ fontSize: 13, fontWeight: 600, color: '#111' }}>Email activity</div>
+        <div style={{ fontSize: 13, fontWeight: 600, color: '#111' }}>{showActivity ? 'Email activity' : 'Pipeline & responses'}</div>
         <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
           {showToggle && teamIds && teamIds.length > 0 && (
             <div style={{ display: 'flex', gap: 4, background: '#f5f5f3', borderRadius: 8, padding: 3 }}>
@@ -297,7 +304,7 @@ export default function EmailMetricsPanel({ ownIds, teamMembers, showToggle, def
           </button>
         </div>
       )}
-      {loading || !stats ? (
+      {showActivity && (loading || !stats ? (
         <div style={{ color: '#aaa', fontSize: 13, padding: '10px 0' }}>Loading…</div>
       ) : (
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4,1fr)', gap: 12 }}>
@@ -307,8 +314,9 @@ export default function EmailMetricsPanel({ ownIds, teamMembers, showToggle, def
           <StatCard label="Contacts added" value={stats.contactsAdded} color="#7c3aed" />
           <StatCard label="Accounts added" value={stats.accountsAdded} color="#d97706" />
         </div>
-      )}
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 20, marginTop: 16, paddingTop: 16, borderTop: '0.5px solid #f0f0ee' }}>
+      ))}
+      {showSummary && (
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 20, marginTop: splitLayout ? 16 : 0, paddingTop: splitLayout ? 16 : 0, borderTop: splitLayout ? '0.5px solid #f0f0ee' : 'none' }}>
         <div>
           <div style={{ fontSize: 11, fontWeight: 600, color: '#888', marginBottom: 8, textTransform: 'uppercase', letterSpacing: '0.04em' }}>Pipeline by stage</div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
@@ -332,7 +340,8 @@ export default function EmailMetricsPanel({ ownIds, teamMembers, showToggle, def
           </div>
         </div>
       </div>
-      {dailyEmails.length > 0 && (
+      )}
+      {showActivity && dailyEmails.length > 0 && (
         <div style={{ marginTop: 16, paddingTop: 16, borderTop: '0.5px solid #f0f0ee' }}>
           <div style={{ fontSize: 11, fontWeight: 600, color: '#888', marginBottom: 8, textTransform: 'uppercase', letterSpacing: '0.04em' }}>Emails sent by day</div>
           <div style={{ overflowX: 'auto' }}>
