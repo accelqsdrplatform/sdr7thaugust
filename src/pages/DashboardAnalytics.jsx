@@ -82,6 +82,18 @@ function TrendBadge({ cur, prev }) {
   return <span style={{ color, fontSize: 11, fontWeight: 600, marginLeft: 6 }} title="vs previous period">{arrow} {label}</span>;
 }
 
+const TIPS = {"Contacts": "Number of contacts in the selected scope (your own contacts, or the chosen SDR for admins), after the tier and region filters.", "Yet to contact": "Contacts still at Fresh or Yet to contact status that have not bounced. They have not received a first email.", "Emails sent": "Outbound emails with a send time inside the selected period, across all sequence steps.", "Contacts emailed": "Distinct contacts that received at least one outbound email inside the selected period.", "Responses": "Contacts whose reply was logged inside the selected period (email_responses, by response date).", "Prospect": "Responses in the period classed as Prospect (a qualified interest).", "Warm": "Responses in the period classed as Warm (interested, not yet qualified).", "Overdue": "Contacts whose next follow-up date has passed, excluding won, lost and bounced. Shows the current position, not the period.", "Reply rate": "Responses ÷ contacts emailed in the period. Arrow shows the change against the previous period of the same length.", "Positive rate": "(Prospect + Warm) ÷ responses in the period. Arrow shows the change against the previous period.", "Account": "Account name from the accounts table for each contact. Contacts with no account show as (no account).", "Tier": "Account tier (P1 or P2) from the accounts table.", "Region": "Account state (or country when no state is set) from the accounts table.", "Company": "Company name on the contact record.", "Persona": "Persona tag on the contact record.", "Pitch type": "Primary pitch type on the contact record. Contacts with several pitch types are counted under their primary one.", "Campaign": "Campaign tag on the contact record.", "Stage": "Current status of the contact (for example Fresh, F1, F2, won, lost, bounced).", "Step": "Sequence step the contact has reached (sequence_step on the contact record).", "Last contacted": "Date of the most recent outreach to the contact (last_contacted).", "Next follow-up": "Date the next follow-up is due (next_followup on the contact record).", "Response": "Latest response type logged for the contact (Prospect, Warm, Cold or Negative).", "Flags": "Overdue is shown when the next follow-up date has passed and the contact is not won, lost or bounced.", "Responded": "Contacts in this account with a response logged, at any date.", "Personas": "Distinct personas across the contacts in this account.", "Pitch types": "Distinct primary pitch types across the contacts in this account."};
+
+function Info({ text }) {
+  return (
+    <span title={text} style={{ display: 'inline-block', marginLeft: 5, width: 13, height: 13, lineHeight: '13px', textAlign: 'center', borderRadius: '50%', border: '1px solid #9ca3af', color: '#6b7280', fontSize: 9, fontWeight: 700, cursor: 'help', verticalAlign: 'middle', fontStyle: 'normal' }}>i</span>
+  );
+}
+
+function Th({ label }) {
+  return <th style={th}>{label}{TIPS[label] && <Info text={TIPS[label]} />}</th>;
+}
+
 const pct = v => (v === null || v === undefined ? '—' : `${(Number(v) * 100).toFixed(1)}%`);
 const num = v => Number(v || 0).toLocaleString('en-US');
 const regionOf = c => c.accounts?.hq_state || c.accounts?.country || '(none)';
@@ -206,16 +218,16 @@ export default function DashboardAnalytics() {
         <thead>
           <tr>
             <th style={th}>{dim.label.replace('By ', '')}</th>
-            <th style={th}>Contacts</th>
-            <th style={th}>Yet to contact</th>
-            <th style={th}>Emails sent</th>
-            <th style={th}>Contacts emailed</th>
-            <th style={th}>Responses</th>
-            <th style={th}>Prospect</th>
-            <th style={th}>Warm</th>
-            <th style={th}>Overdue</th>
-            <th style={th}>Reply rate</th>
-            <th style={th}>Positive rate</th>
+            <Th label="Contacts" />
+            <Th label="Yet to contact" />
+            <Th label="Emails sent" />
+            <Th label="Contacts emailed" />
+            <Th label="Responses" />
+            <Th label="Prospect" />
+            <Th label="Warm" />
+            <Th label="Overdue" />
+            <Th label="Reply rate" />
+            <Th label="Positive rate" />
           </tr>
         </thead>
         <tbody>
@@ -247,10 +259,10 @@ export default function DashboardAnalytics() {
     <table style={{ width: '100%', borderCollapse: 'collapse' }}>
       <thead>
         <tr>
-          <th style={th}>Contact</th><th style={th}>Company</th><th style={th}>Account</th><th style={th}>Tier</th>
-          <th style={th}>Region</th><th style={th}>Persona</th><th style={th}>Pitch type</th><th style={th}>Campaign</th>
-          <th style={th}>Stage</th><th style={th}>Step</th><th style={th}>Last contacted</th><th style={th}>Next follow-up</th>
-          <th style={th}>Response</th><th style={th}>Flags</th>
+          <th style={th}>Contact</th><Th label="Company" /><Th label="Account" /><Th label="Tier" />
+          <Th label="Region" /><Th label="Persona" /><Th label="Pitch type" /><Th label="Campaign" />
+          <Th label="Stage" /><Th label="Step" /><Th label="Last contacted" /><Th label="Next follow-up" />
+          <Th label="Response" /><Th label="Flags" />
         </tr>
       </thead>
       <tbody>
@@ -280,9 +292,9 @@ export default function DashboardAnalytics() {
     <table style={{ width: '100%', borderCollapse: 'collapse' }}>
       <thead>
         <tr>
-          <th style={th}>Account</th><th style={th}>Tier</th><th style={th}>Region</th><th style={th}>Contacts</th>
-          <th style={th}>Yet to contact</th><th style={th}>Responded</th><th style={th}>Overdue</th>
-          <th style={th}>Personas</th><th style={th}>Pitch types</th>
+          <Th label="Account" /><Th label="Tier" /><Th label="Region" /><Th label="Contacts" />
+          <Th label="Yet to contact" /><Th label="Responded" /><Th label="Overdue" />
+          <Th label="Personas" /><Th label="Pitch types" />
         </tr>
       </thead>
       <tbody>
