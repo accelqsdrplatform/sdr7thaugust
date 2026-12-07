@@ -392,8 +392,6 @@ export default function DashboardAnalytics() {
           <tr>
             <th style={th}>{dim.key === 'sdr' ? 'Owner' : dim.label.replace('By ', '')}</th>
             <Th label="Accounts" />
-            <Th label="P1" />
-            <Th label="P2" />
             <Th label="Not started" />
             <Th label="In progress" />
             <Th label="With responses" />
@@ -403,16 +401,20 @@ export default function DashboardAnalytics() {
         <tbody>
           {rows.map(r => {
             const label = dim.key === 'sdr' ? ownerName(r.key) : r.key;
+            const cell = (total, p1, p2, color) => (
+              <td style={td}>
+                <div style={{ fontWeight: 600, color: color || '#333' }}>{num(total)}</div>
+                <div style={{ fontSize: 10, color: '#888', marginTop: 2 }}>P1 {num(p1)} · P2 {num(p2)}</div>
+              </td>
+            );
             return (
               <tr key={`${dim.key}-${r.key}`}>
                 <td style={{ ...td, fontWeight: 600 }}>{label}</td>
-                <td style={td}>{num(r.accounts)}</td>
-                <td style={td}>{num(r.p1_accounts)}</td>
-                <td style={td}>{num(r.p2_accounts)}</td>
-                <td style={td}>{num(r.not_started)}</td>
-                <td style={td}>{num(r.in_progress)}</td>
-                <td style={td}>{num(r.responded)}</td>
-                <td style={{ ...td, color: Number(r.overdue) > 0 ? '#dc2626' : '#333' }}>{num(r.overdue)}</td>
+                {cell(r.accounts, r.accounts_p1, r.accounts_p2)}
+                {cell(r.not_started, r.not_started_p1, r.not_started_p2)}
+                {cell(r.in_progress, r.in_progress_p1, r.in_progress_p2)}
+                {cell(r.responded, r.responded_p1, r.responded_p2)}
+                {cell(r.overdue, r.overdue_p1, r.overdue_p2, Number(r.overdue) > 0 ? '#dc2626' : '#333')}
               </tr>
             );
           })}
