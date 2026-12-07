@@ -132,12 +132,12 @@ export default function DashboardAnalytics() {
     });
   }, [isAdmin]);
 
-  // Owner names for the "By owner" table, taken from profiles
+  // Owner names for the "By owner" table (name on file, else from login email)
   useEffect(() => {
     if (!user?.id) return;
-    supabase.from('profiles').select('id, full_name').then(({ data }) => {
+    supabase.rpc('dash_owner_names').then(({ data }) => {
       const map = {};
-      (data || []).forEach(p => { if (p.full_name) map[p.id] = p.full_name; });
+      (data || []).forEach(p => { if (p.display_name) map[p.owner_id] = p.display_name; });
       setProfileNames(map);
     });
   }, [user?.id]);
