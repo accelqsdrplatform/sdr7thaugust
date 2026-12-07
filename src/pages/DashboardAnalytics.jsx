@@ -22,7 +22,7 @@ const TABS = [
 ];
 
 const DIMS = [
-  { key: 'sdr', label: 'By SDR' },
+  { key: 'sdr', label: 'By owner' },
   { key: 'persona', label: 'By persona' },
   { key: 'pitch_type', label: 'By pitch type' },
   { key: 'campaign', label: 'By campaign' },
@@ -115,6 +115,7 @@ export default function DashboardAnalytics() {
   const [tierFilter, setTierFilter] = useState('ALL');
   const [search, setSearch] = useState('');
   const [owners, setOwners] = useState([]);
+  const [profileNames, setProfileNames] = useState({});
   const [contacts, setContacts] = useState(null);
   const [cur, setCur] = useState(null);
   const [prev, setPrev] = useState([]);
@@ -130,6 +131,16 @@ export default function DashboardAnalytics() {
       setOwners((data || []).map(r => ({ id: r.owner_id, name: r.full_name || 'SDR' })));
     });
   }, [isAdmin]);
+
+  // Owner names for the "By owner" table, taken from profiles
+  useEffect(() => {
+    if (!user?.id) return;
+    supabase.from('profiles').select('id, full_name').then(({ data }) => {
+      const map = {};
+      (data || []).forEach(p => { if (p.full_name) map[p.id] = p.full_name; });
+      setProfileNames(map);
+    });
+  }, [user?.id]);
 
   // Reach: database aggregation for the current and previous windows
   useEffect(() => {
@@ -190,7 +201,7 @@ export default function DashboardAnalytics() {
   ), [contacts, isAdmin, ownerId, regionFilter, tierFilter]);
 
   const regionOptions = useMemo(() => [...new Set((contacts || []).map(regionOf))].sort(), [contacts]);
-  const ownerName = id => owners.find(o => o.id === id)?.name || (id === user?.id ? (profile?.full_name || 'Me') : id);
+  const ownerName = id => profileNames[id] || owners.find(o => o.id === id)?.name || (id === user?.id ? (profile?.full_name || 'Me') : 'Owner');
 
   const searchLower = search.trim().toLowerCase();
   const visibleContacts = useMemo(() => inScope.filter(c => !searchLower ||
@@ -233,7 +244,7 @@ export default function DashboardAnalytics() {
       <table style={{ width: '100%', borderCollapse: 'collapse' }}>
         <thead>
           <tr>
-            <th style={th}>{dim.label.replace('By ', '')}</th>
+            <th style={th}>{dim.key === 'sdr' ? 'Owner' : dim.label.replace('By ', '')}</th>
             <Th label="Contacts" />
             <Th label="Yet to contact" />
             <Th label="Emails sent" />
