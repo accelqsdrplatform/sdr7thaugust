@@ -12,12 +12,11 @@ import { signOut } from '../../lib/auth';
 const navByRole = {
   owner: [
     { to: '/', icon: '⊞', label: 'Dashboard', end: true },
-    { to: '/prospect-discovery', icon: '🔍', label: 'Account Discovery' },
-    { to: '/portfolio', icon: '🌍', label: 'Portfolio Overview' },
-    { to: '/contacts', icon: '👥', label: 'My contacts' },
+    { to: '/portfolio', icon: '🌍', label: 'Portfolio' },
     { to: '/accounts', icon: '🏢', label: 'Accounts' },
+    { to: '/contacts', icon: '👥', label: 'Contacts' },
     { to: '/followups', icon: '🕐', label: 'Follow-ups' },
-    { to: '/responses', icon: '💬', label: 'Responses' },
+    { to: '/prospect-discovery', icon: '🔍', label: 'Account Discovery' },
     { to: '/lists', icon: '📋', label: 'Lists' },
     { to: '/apollo-import', icon: '🚀', label: 'Apollo Import' },
     { to: '/templates', icon: '🧩', label: 'Templates' },
@@ -26,15 +25,14 @@ const navByRole = {
   ],
   'sub-admin-direct': [
     { to: '/', icon: '⊞', label: 'Dashboard', end: true },
-    { to: '/prospect-discovery', icon: '🔍', label: 'Account Discovery' },
-    { to: '/portfolio', icon: '🌍', label: 'Portfolio Overview' },
+    { to: '/portfolio', icon: '🌍', label: 'Portfolio' },
+    { to: '/accounts', icon: '🏢', label: 'Accounts' },
+    { to: '/contacts', icon: '👥', label: 'Contacts' },
+    { to: '/followups', icon: '🕐', label: 'Follow-ups' },
     { to: '/scorecard', icon: '📊', label: 'Scorecards' },
     { to: '/teams', icon: '👥', label: 'My team' },
     { to: '/users', icon: '🧑‍💼', label: 'Team Members' },
-    { to: '/contacts', icon: '📋', label: 'Contacts' },
-    { to: '/accounts', icon: '🏢', label: 'Accounts' },
-    { to: '/followups', icon: '🕐', label: 'Follow-ups' },
-    { to: '/responses', icon: '💬', label: 'Responses' },
+    { to: '/prospect-discovery', icon: '🔍', label: 'Account Discovery' },
     { to: '/lists', icon: '📋', label: 'Lists' },
     { to: '/apollo-import', icon: '🚀', label: 'Apollo Import' },
     { to: '/templates', icon: '🧩', label: 'Templates' },
@@ -45,14 +43,14 @@ const navByRole = {
   ],
   'sub-admin-team': [
     { to: '/', icon: '⊞', label: 'Dashboard', end: true },
-    { to: '/prospect-discovery', icon: '🔍', label: 'Account Discovery' },
-    { to: '/portfolio', icon: '🌍', label: 'Portfolio Overview' },
-    { to: '/scorecard', icon: '📊', label: 'Scorecards' },
-    { to: '/contacts', icon: '👥', label: 'My Contacts' },
+    { to: '/portfolio', icon: '🌍', label: 'Portfolio' },
     { to: '/accounts', icon: '🏢', label: 'Accounts' },
+    { to: '/contacts', icon: '👥', label: 'Contacts' },
+    { to: '/followups', icon: '🕐', label: 'Follow-ups' },
+    { to: '/scorecard', icon: '📊', label: 'Scorecards' },
+    { to: '/prospect-discovery', icon: '🔍', label: 'Account Discovery' },
     { to: '/apollo-import', icon: '🚀', label: 'Apollo Import' },
     { to: '/templates', icon: '🧩', label: 'Templates' },
-    { to: '/followups', icon: '🕐', label: 'Follow-ups' },
     { to: '/users', icon: '🧑‍💼', label: 'Team Members' },
     { to: '/analytics', icon: '📈', label: 'Analytics' },
         { to: '/mailboxes', icon: '📬', label: 'Mailboxes' },
@@ -60,13 +58,13 @@ const navByRole = {
   ],
   admin: [
     { to: '/', icon: '⊞', label: 'Dashboard', end: true },
-    { to: '/prospect-discovery', icon: '🔍', label: 'Account Discovery' },
-    { to: '/portfolio', icon: '🌍', label: 'Portfolio Overview' },
-    { to: '/scorecard', icon: '📊', label: 'Scorecards' },
-    { to: '/contacts', icon: '👥', label: 'My Contacts' },
+    { to: '/portfolio', icon: '🌍', label: 'Portfolio' },
     { to: '/accounts', icon: '🏢', label: 'Accounts' },
-    { to: '/apollo-import', icon: '🚀', label: 'Apollo Import' },
+    { to: '/contacts', icon: '👥', label: 'Contacts' },
     { to: '/followups', icon: '🕐', label: 'Follow-ups' },
+    { to: '/prospect-discovery', icon: '🔍', label: 'Account Discovery' },
+    { to: '/apollo-import', icon: '🚀', label: 'Apollo Import' },
+    { to: '/scorecard', icon: '📊', label: 'Scorecards' },
     { to: '/users', icon: '🧑‍💼', label: 'Team Members' },
     { to: '/reports', icon: '📄', label: 'Reports' },
     { to: '/analytics', icon: '📈', label: 'Analytics' },
@@ -105,18 +103,11 @@ export default function Sidebar() {
   const displayName = profile?.full_name || user?.email?.split('@')[0] || '—';
   const role = profile?.role || 'owner';
   const baseNav = navByRole[navKeyFor(profile)] || navByRole.owner;
-  // Owners (individual SDRs) couldn't reach their own scorecard before --
-  // the scorecard route is now open to an owner viewing their own target_id,
-  // but there was no nav entry pointing at it. Inject one right after
-  // Dashboard rather than adding a whole new navByRole set just for this.
-  // Portfolio Overview always sits at the top of the menu, above Dashboard.
+  // Portfolio is pinned to the top; Campaigns sits right after Dashboard.
   const portfolioItems = baseNav.filter(item => item.to === '/portfolio');
   const otherItems = baseNav.filter(item => item.to !== '/portfolio');
-  const withScorecard = role === 'owner' && user?.id
-    ? [otherItems[0], { to: '/scorecard/' + user.id, icon: '📊', label: 'My Scorecard' }, ...otherItems.slice(1)]
-    : otherItems;
-  const analyticsItems = [{ to: '/dashboard-analytics', icon: '📊', label: 'Dashboard Analytics' }];
-  const nav = [...portfolioItems, ...analyticsItems, ...withScorecard];
+  const campaignsItem = { to: '/dashboard-analytics', icon: '📊', label: 'Campaigns' };
+  const nav = [...portfolioItems, otherItems[0], campaignsItem, ...otherItems.slice(1)];
   const meta = roleMeta[role] || roleMeta.owner;
 
   const linkStyle = (isActive) => ({
