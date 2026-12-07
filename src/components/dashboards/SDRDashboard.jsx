@@ -28,11 +28,12 @@ export default function SDRDashboard() {
     load();
   }, [user.id, tierFilter]);
 
-  const active = contacts.filter(c => !c.bounced && c.status !== 'bounced' && c.status !== 'unsubscribed');
-  const responded = active.filter(c => c.response_type).length;
+  const total = contacts.length;
   const bounced = contacts.filter(c => c.bounced).length;
-  const overdue = active.filter(c => c.next_followup && new Date(c.next_followup) < new Date() && c.status !== 'won' && c.status !== 'lost');
-  const fresh = active.filter(c => c.status === 'Fresh' || c.status === 'fresh').length;
+  const contacted = contacts.filter(c => c.last_contacted).length;
+  const untouched = total - contacted;
+  const responded = contacts.filter(c => c.response_type && !c.bounced).length;
+  const pct = (n, d) => (d ? `${(n / d * 100).toFixed(0)}%` : '—');
 
   return (
     <div style={{ padding: 24 }}>
@@ -44,16 +45,16 @@ export default function SDRDashboard() {
         <button onClick={() => setTierFilter(t => t === 'P1' ? 'P2' : t === 'P2' ? 'ALL' : 'P1')} title="Cycle: P1 → P2 → P1+P2" style={{ padding: '3px 10px', borderRadius: 20, border: '1.5px solid #e0e0e0', fontSize: 11, fontWeight: 600, cursor: 'pointer', background: tierFilter === 'P1' ? '#111' : tierFilter === 'P2' ? '#d97706' : '#2563eb', color: '#fff', marginTop: 8 }}>{tierFilter === 'ALL' ? 'P1+P2' : tierFilter}</button>
       </div>
 
-      {/* KPIs */}
+      {/* Headline cards */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4,1fr)', gap: 12, marginBottom: 20 }}>
-        <MetricCard label="Active contacts" value={active.length}
-          sub={`${bounced} bounced (excluded)`} subColor="#dc2626" />
-        <MetricCard label="Contacts yet to contact" value={fresh}
-          sub="Ready to email" accent="#2563eb" />
-        <MetricCard label="Responded" value={responded}
-          sub={active.length ? `${(responded/active.length*100).toFixed(0)}% response rate` : '—'} subColor="#059669" />
-        <MetricCard label="Overdue follow-ups" value={overdue.length}
-          sub={overdue.length > 0 ? 'Need attention now' : 'All caught up!'} subColor={overdue.length > 0 ? '#dc2626' : '#059669'} />
+        <MetricCard label="Total contacts" value={total}
+          sub={`${bounced} bounced`} subColor="#dc2626" />
+        <MetricCard label="Contacted" value={contacted}
+          sub={`${pct(contacted, total)} of total`} subColor="#2563eb" accent="#2563eb" />
+        <MetricCard label="Untouched" value={untouched}
+          sub="Never emailed" subColor="#888" />
+        <MetricCard label="Total responded" value={responded}
+          sub={`${pct(responded, contacted)} of contacted`} subColor="#059669" />
       </div>
 
       {/* Email activity */}
