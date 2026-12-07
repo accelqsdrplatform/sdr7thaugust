@@ -20,7 +20,7 @@ const Teams        = lazy(() => import('./pages/Teams'));
 const Analytics    = lazy(() => import('./pages/Analytics'));
 const Leaderboard  = lazy(() => import('./pages/Leaderboard'));
 const Settings     = lazy(() => import('./pages/Settings'));
-const UsersAdmin   = lazy(() => import('./pages/UsersAdmin'));
+const TeamMembersPage = lazy(() => import('./pages/TeamMembersPage'));
 const Templates    = lazy(() => import('./pages/Templates'));
 const Reports      = lazy(() => import('./pages/Reports'));
 const ContactDetail= lazy(() => import('./pages/ContactDetail'));
@@ -33,6 +33,9 @@ const ProspectDiscovery = lazy(() => import('./pages/ProspectDiscovery'));
 const Scorecard     = lazy(() => import('./pages/Scorecard'));
 const ScorecardPicker = lazy(() => import('./pages/ScorecardPicker'));
 const Mailboxes     = lazy(() => import('./pages/Mailboxes'));
+const PortfolioOverview = lazy(() => import('./pages/PortfolioOverview'));
+const KPI          = lazy(() => import('./pages/KPI'));
+const DashboardAnalytics = lazy(() => import('./pages/DashboardAnalytics'));
 
 const PageLoader = () => (
   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '60vh', color: '#aaa', fontSize: 14 }}>
@@ -101,7 +104,8 @@ function AuthOnlyRoute({ children }) {
 function PublicRoute({ children }) {
   const { user, loading } = useAuth();
   if (loading) return null;
-  if (user) return <Navigate to="/" replace />;
+  // Signed-in users land on Portfolio Overview first.
+  if (user) return <Navigate to="/portfolio" replace />;
   return children;
 }
 
@@ -133,7 +137,7 @@ export default function App() {
               <Route path="analytics" element={<Analytics />} />
               <Route path="leaderboard" element={<Leaderboard />} />
               <Route path="settings" element={<Settings />} />
-              <Route path="users" element={<UsersAdmin />} />
+              <Route path="users" element={<TeamMembersPage />} />
               <Route path="templates" element={<Templates />} />
               <Route path="reports" element={<Reports />} />
               <Route path="lists" element={<Lists />} />
@@ -143,6 +147,9 @@ export default function App() {
               <Route path="scorecard" element={<ScorecardPicker />} />
               <Route path="scorecard/:userId" element={<Scorecard />} />
               <Route path="mailboxes" element={<Mailboxes />} />
+              <Route path="portfolio" element={<PortfolioOverview />} />
+              <Route path="kpi" element={<KPI />} />
+              <Route path="dashboard-analytics" element={<DashboardAnalytics />} />
             </Route>
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>

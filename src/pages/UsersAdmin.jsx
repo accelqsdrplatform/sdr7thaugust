@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../context/AuthContext';
 import { toast as sonnerToast } from 'sonner';
+import { TerritoriesAdmin } from './Teams';
 
 const ROLES = ['owner', 'sub-admin', 'admin'];
 const ROLE_LABELS = { owner: 'Owner', 'sub-admin': 'Sub-admin', admin: 'Admin' };
@@ -242,7 +243,8 @@ export default function UsersAdmin() {
   const [resetting, setResetting] = useState({});
   const [editing, setEditing] = useState({}); // { userId: { role, full_name, region, reports_to } }
   const [refreshKey, setRefreshKey] = useState(0);
-  const [view, setView] = useState('list');
+  const [view, setView] = useState('list'); // 'list' | 'chart' | 'territories'
+  const [hierarchy, setHierarchy] = useState([]);
 
   const isAdmin = profile?.role === 'admin';
   const isSubAdmin = profile?.role === 'sub-admin';
@@ -261,6 +263,13 @@ export default function UsersAdmin() {
       })
       .catch(e => { sonnerToast.error(e.message); setLoading(false); });
   }, [viewingAs?.id, refreshKey]);
+
+  // Org hierarchy rows feed the Territories assignment (owner dropdown).
+  useEffect(() => {
+    if (!isAdmin) return;
+    supabase.from('org_hierarchy').select('*')
+      .then(({ data }) => setHierarchy(data || []));
+  }, [isAdmin]);
 
   function startEdit(u) {
     setEditing(prev => ({
@@ -338,6 +347,15 @@ export default function UsersAdmin() {
     return m?.full_name || m?.email || id;
   }
 
+  const segBtn = (key, label) => (
+    <button onClick={() => setView(key)}
+      style={{ padding: '6px 14px', borderRadius: 6, border: 'none', fontSize: 12.5, fontWeight: 600, cursor: 'pointer',
+        background: view === key ? '#fff' : 'transparent', color: view === key ? '#111' : '#888',
+        boxShadow: view === key ? '0 1px 2px rgba(0,0,0,0.08)' : 'none' }}>
+      {label}
+    </button>
+  );
+
   return (
     <div style={{ padding: '24px 32px', maxWidth: view === 'chart' ? 'none' : 900 }}>
       <div style={{ marginBottom: 24, display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 16, flexWrap: 'wrap' }}>
@@ -349,18 +367,9 @@ export default function UsersAdmin() {
           </p>
         </div>
         <div style={{ display: 'flex', gap: 4, background: '#f5f5f3', borderRadius: 8, padding: 3, flexShrink: 0 }}>
-          <button onClick={() => setView('list')}
-            style={{ padding: '6px 14px', borderRadius: 6, border: 'none', fontSize: 12.5, fontWeight: 600, cursor: 'pointer',
-              background: view === 'list' ? '#fff' : 'transparent', color: view === 'list' ? '#111' : '#888',
-              boxShadow: view === 'list' ? '0 1px 2px rgba(0,0,0,0.08)' : 'none' }}>
-            ☰ List
-          </button>
-          <button onClick={() => setView('chart')}
-            style={{ padding: '6px 14px', borderRadius: 6, border: 'none', fontSize: 12.5, fontWeight: 600, cursor: 'pointer',
-              background: view === 'chart' ? '#fff' : 'transparent', color: view === 'chart' ? '#111' : '#888',
-              boxShadow: view === 'chart' ? '0 1px 2px rgba(0,0,0,0.08)' : 'none' }}>
-            🗂️ Org Chart
-          </button>
+          {segBtn('list', '☰ List')}
+          {segBtn('chart', '🗂️ Org Chart')}
+          {isAdmin && segBtn('territories', '🗺️ Territories')}
         </div>
       </div>
 
@@ -371,7 +380,9 @@ export default function UsersAdmin() {
         showToast={showToast}
       />
 
-      {loading ? (
+      {view === 'territories' ? (
+        <TerritoriesAdmin hierarchy={hierarchy} />
+      ) : loading ? (
         <div style={{ textAlign: 'center', padding: 48, color: '#aaa' }}>Loading team…</div>
       ) : view === 'chart' ? (
         <OrgChart users={users} />
