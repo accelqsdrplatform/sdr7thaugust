@@ -104,7 +104,10 @@ const td = { fontSize: 12, color: '#333', padding: '7px 10px', borderBottom: '0.
 const card = { background: '#fff', border: '0.5px solid #e8e8e4', borderRadius: 12, padding: 16, marginBottom: 16, overflowX: 'auto' };
 
 export default function DashboardAnalytics() {
-  const { user, profile } = useAuth();
+  const { user, profile, viewingAs } = useAuth();
+  // "Viewing as" (admin impersonation): the database scopes data to this user instead of the admin
+  const viewAs = viewingAs?.id || null;
+  const viewerId = viewAs || user?.id;
   const isAdmin = profile?.role === 'admin';
   const isSubAdmin = profile?.role === 'sub-admin';
   const [tab, setTab] = useState('reach');
@@ -117,7 +120,7 @@ export default function DashboardAnalytics() {
   const [view, setView] = useState('team');   // sub-admins: 'my' or 'team'
   const [memberId, setMemberId] = useState(''); // sub-admins: one reporter in Team view
   // Whose data the page shows: admin = all / chosen owner; sub-admin = my contacts or reporters; owner = mine
-  const effOwner = isAdmin ? (ownerId || null) : (isSubAdmin ? (view === 'my' ? user?.id : (memberId || null)) : user?.id);
+  const effOwner = isAdmin ? (ownerId || null) : (isSubAdmin ? (view === 'my' ? viewerId : (memberId || null)) : viewerId);
   const [search, setSearch] = useState('');
   const [owners, setOwners] = useState([]);
   const [profileNames, setProfileNames] = useState({});
@@ -132,26 +135,26 @@ export default function DashboardAnalytics() {
 
   useEffect(() => {
     if (!isAdmin) return;
-    supabase.rpc('portfolio_lead_summary').then(({ data }) => {
+    supabase.rpc('portfolio_lead_summary', { p_view_as: viewAs }).then(({ data }) => {
       setOwners((data || []).map(r => ({ id: r.owner_id, name: r.full_name || 'SDR' })));
     });
-  }, [isAdmin]);
+  }, [isAdmin, viewAs]);
 
   // Owner names for the "By owner" table (name on file, else from login email)
   useEffect(() => {
     if (!user?.id) return;
-    supabase.rpc('dash_owner_names').then(({ data }) => {
+    supabase.rpc('dash_owner_names', { p_view_as: viewAs }).then(({ data }) => {
       const map = {};
       (data || []).forEach(p => { if (p.display_name) map[p.owner_id] = p.display_name; });
       setProfileNames(map);
     });
-  }, [user?.id]);
+  }, [user?.id, viewAs]);
 
   // Reach: database aggregation for the current and previous windows
   useEffect(() => {
     if (!user?.id) return;
     setError('');
-    const params = { p_owner: effOwner, p_region: regionFilter || null, p_tier: tierFilter === 'ALL' ? null : tierFilter };
+    const params = { p_owner: effOwner, p_region: regionFilter || null, p_tier: tierFilter === 'ALL' ? null : tierFilter, p_view_as: viewAs };
     Promise.all([
       supabase.rpc('dash_breakdown', { ...params, p_start: start.toISOString(), p_end: end.toISOString() }),
       supabase.rpc('dash_breakdown', { ...params, p_start: prevStart.toISOString(), p_end: prevEnd.toISOString() }),
@@ -161,7 +164,7 @@ export default function DashboardAnalytics() {
       setCur(c.data || []);
       setPrev(p.data || []);
     });
-  }, [user?.id, isAdmin, effOwner, regionFilter, tierFilter, start, end, prevStart, prevEnd]);
+  }, [user?.id, isAdmin, effOwner, regionFilter, tierFilter, start, end, prevStart, prevEnd, viewAs]);
 
   // Pipeline by stage (snapshot, not period-filtered) and responses by type (period-filtered)
   useEffect(() => {
@@ -172,11 +175,12 @@ export default function DashboardAnalytics() {
       p_tier: tierFilter === 'ALL' ? null : tierFilter,
       p_start: start.toISOString(),
       p_end: end.toISOString(),
+      p_view_as: viewAs,
     }).then(({ data, error: e }) => {
       if (e) { setError(e.message); return; }
       setSummary(data ?? { stages: {}, responses: {} });
     });
-  }, [user?.id, isAdmin, effOwner, regionFilter, tierFilter, start, end]);
+  }, [user?.id, isAdmin, effOwner, regionFilter, tierFilter, start, end, viewAs]);
 
   // Contact and Account lists: contacts in scope (RLS limits SDRs to their own)
   useEffect(() => {
