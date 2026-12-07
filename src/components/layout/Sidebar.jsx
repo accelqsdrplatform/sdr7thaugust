@@ -115,9 +115,7 @@ export default function Sidebar() {
   const withScorecard = role === 'owner' && user?.id
     ? [otherItems[0], { to: '/scorecard/' + user.id, icon: '📊', label: 'My Scorecard' }, ...otherItems.slice(1)]
     : otherItems;
-  // KPI page sits right after Portfolio Overview for every role.
-  const kpiItems = [{ to: '/kpi', icon: '📈', label: 'KPI' }];
-  const nav = [...portfolioItems, ...kpiItems, ...withScorecard];
+  const nav = [...portfolioItems, ...withScorecard];
   const meta = roleMeta[role] || roleMeta.owner;
 
   const linkStyle = (isActive) => ({
