@@ -392,6 +392,8 @@ export default function DashboardAnalytics() {
           <tr>
             <th style={th}>{dim.key === 'sdr' ? 'Owner' : dim.label.replace('By ', '')}</th>
             <Th label="Accounts" />
+            <Th label="P1" />
+            <Th label="P2" />
             <Th label="Not started" />
             <Th label="In progress" />
             <Th label="With responses" />
@@ -405,6 +407,8 @@ export default function DashboardAnalytics() {
               <tr key={`${dim.key}-${r.key}`}>
                 <td style={{ ...td, fontWeight: 600 }}>{label}</td>
                 <td style={td}>{num(r.accounts)}</td>
+                <td style={td}>{num(r.p1_accounts)}</td>
+                <td style={td}>{num(r.p2_accounts)}</td>
                 <td style={td}>{num(r.not_started)}</td>
                 <td style={td}>{num(r.in_progress)}</td>
                 <td style={td}>{num(r.responded)}</td>
