@@ -30,6 +30,12 @@ const DIMS = [
   { key: 'tier', label: 'By tier' },
 ];
 
+// Contact tab: status snapshot by these dimensions (industry added here)
+const CONTACT_DIMS = [
+  { key: 'industry', label: 'By industry' },
+  ...DIMS,
+];
+
 const pad = n => String(n).padStart(2, '0');
 const isoDate = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 
@@ -125,6 +131,7 @@ export default function DashboardAnalytics() {
   const [owners, setOwners] = useState([]);
   const [profileNames, setProfileNames] = useState({});
   const [contacts, setContacts] = useState(null);
+  const [statusRows, setStatusRows] = useState(null);
   const [cur, setCur] = useState(null);
   const [prev, setPrev] = useState([]);
   const [summary, setSummary] = useState(null);
@@ -181,6 +188,20 @@ export default function DashboardAnalytics() {
       setSummary(data ?? { stages: {}, responses: {} });
     });
   }, [user?.id, isAdmin, effOwner, regionFilter, tierFilter, start, end, viewAs]);
+
+  // Contact tab: contact status counts by dimension (database aggregation, scoped like Reach)
+  useEffect(() => {
+    if (!user?.id) return;
+    supabase.rpc('dash_contact_status', {
+      p_owner: effOwner,
+      p_region: regionFilter || null,
+      p_tier: tierFilter === 'ALL' ? null : tierFilter,
+      p_view_as: viewAs,
+    }).then(({ data, error: e }) => {
+      if (e) { setError(e.message); setStatusRows([]); return; }
+      setStatusRows(data || []);
+    });
+  }, [user?.id, effOwner, regionFilter, tierFilter, viewAs]);
 
   // Contact and Account lists: contacts in scope (RLS limits SDRs to their own)
   useEffect(() => {
@@ -287,6 +308,50 @@ export default function DashboardAnalytics() {
                 <td style={{ ...td, color: Number(r.overdue) > 0 ? '#dc2626' : '#333' }}>{num(r.overdue)}</td>
                 <td style={td}>{pct(r.reply_rate)}<TrendBadge cur={r.reply_rate} prev={p?.reply_rate} /></td>
                 <td style={td}>{pct(r.positive_rate)}<TrendBadge cur={r.positive_rate} prev={p?.positive_rate} /></td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    );
+  };
+
+  const statusTable = (dim) => {
+    const rows = (statusRows || []).filter(r => r.dim === dim.key).sort((a, b) => Number(b.contacts) - Number(a.contacts));
+    if (!rows.length) return <div style={{ fontSize: 12, color: '#aaa' }}>No contacts in scope.</div>;
+    return (
+      <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+        <thead>
+          <tr>
+            <th style={th}>{dim.key === 'sdr' ? 'Owner' : dim.label.replace('By ', '')}</th>
+            <Th label="Contacts" />
+            <Th label="Yet to contact" />
+            <Th label="Fresh" />
+            <Th label="F1" />
+            <Th label="F2" />
+            <Th label="F3" />
+            <Th label="F4" />
+            <Th label="F5" />
+            <Th label="Bounced" />
+            <Th label="Overdue" />
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map(r => {
+            const label = dim.key === 'sdr' ? ownerName(r.key) : r.key;
+            return (
+              <tr key={`${dim.key}-${r.key}`}>
+                <td style={{ ...td, fontWeight: 600 }}>{label}</td>
+                <td style={td}>{num(r.contacts)}</td>
+                <td style={td}>{num(r.yet_to_contact)}</td>
+                <td style={td}>{num(r.fresh)}</td>
+                <td style={td}>{num(r.f1)}</td>
+                <td style={td}>{num(r.f2)}</td>
+                <td style={td}>{num(r.f3)}</td>
+                <td style={td}>{num(r.f4)}</td>
+                <td style={td}>{num(r.f5)}</td>
+                <td style={td}>{num(r.bounced)}</td>
+                <td style={{ ...td, color: Number(r.overdue) > 0 ? '#dc2626' : '#333' }}>{num(r.overdue)}</td>
               </tr>
             );
           })}
@@ -410,7 +475,7 @@ export default function DashboardAnalytics() {
             {owners.map(o => <option key={o.id} value={o.id}>{o.name}</option>)}
           </select>
         )}
-        {tab !== 'reach' && (
+        {tab === 'account' && (
           <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search name, company or account" style={{ ...inputStyle, minWidth: 240 }} />
         )}
       </div>
@@ -427,12 +492,12 @@ export default function DashboardAnalytics() {
       )}
 
       {tab === 'contact' && (
-        <div style={card}>
-          <div style={{ fontSize: 13, color: '#666', marginBottom: 10 }}>
-            {contacts === null ? 'Loading contacts…' : `Showing ${Math.min(visibleContacts.length, 500)} of ${visibleContacts.length} contacts`}
+        statusRows === null ? <div style={{ fontSize: 12, color: '#bbb' }}>Loading…</div> : CONTACT_DIMS.map(d => (
+          <div key={d.key} style={card}>
+            <div style={{ fontSize: 14, fontWeight: 700, color: '#111', marginBottom: 10 }}>{d.label}</div>
+            {statusTable(d)}
           </div>
-          {contacts !== null && contactTable()}
-        </div>
+        ))
       )}
 
       {tab === 'account' && (
