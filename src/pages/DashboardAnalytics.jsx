@@ -106,6 +106,9 @@ const card = { background: '#fff', border: '0.5px solid #e8e8e4', borderRadius: 
 export default function DashboardAnalytics() {
   const { user, profile } = useAuth();
   const isAdmin = profile?.role === 'admin';
+  const isSubAdmin = profile?.role === 'sub-admin';
+  // Whose data the page shows: admin = all / chosen owner; sub-admin = my contacts or reporters; owner = mine
+  const effOwner = isAdmin ? (ownerId || null) : (isSubAdmin ? (view === 'my' ? user?.id : (memberId || null)) : user?.id);
   const [tab, setTab] = useState('reach');
   const [period, setPeriod] = useState('week');
   const [customFrom, setCustomFrom] = useState(isoDate(new Date()));
@@ -113,6 +116,8 @@ export default function DashboardAnalytics() {
   const [ownerId, setOwnerId] = useState('');
   const [regionFilter, setRegionFilter] = useState('');
   const [tierFilter, setTierFilter] = useState('ALL');
+  const [view, setView] = useState('team');   // sub-admins: 'my' or 'team'
+  const [memberId, setMemberId] = useState(''); // sub-admins: one reporter in Team view
   const [search, setSearch] = useState('');
   const [owners, setOwners] = useState([]);
   const [profileNames, setProfileNames] = useState({});
@@ -146,7 +151,7 @@ export default function DashboardAnalytics() {
   useEffect(() => {
     if (!user?.id) return;
     setError('');
-    const params = { p_owner: isAdmin && ownerId ? ownerId : null, p_region: regionFilter || null, p_tier: tierFilter === 'ALL' ? null : tierFilter };
+    const params = { p_owner: effOwner, p_region: regionFilter || null, p_tier: tierFilter === 'ALL' ? null : tierFilter };
     Promise.all([
       supabase.rpc('dash_breakdown', { ...params, p_start: start.toISOString(), p_end: end.toISOString() }),
       supabase.rpc('dash_breakdown', { ...params, p_start: prevStart.toISOString(), p_end: prevEnd.toISOString() }),
@@ -156,13 +161,13 @@ export default function DashboardAnalytics() {
       setCur(c.data || []);
       setPrev(p.data || []);
     });
-  }, [user?.id, isAdmin, ownerId, regionFilter, tierFilter, start, end, prevStart, prevEnd]);
+  }, [user?.id, isAdmin, effOwner, regionFilter, tierFilter, start, end, prevStart, prevEnd]);
 
   // Pipeline by stage (snapshot, not period-filtered) and responses by type (period-filtered)
   useEffect(() => {
     if (!user?.id) return;
     supabase.rpc('dash_pipeline_summary', {
-      p_owner: isAdmin && ownerId ? ownerId : null,
+      p_owner: effOwner,
       p_region: regionFilter || null,
       p_tier: tierFilter === 'ALL' ? null : tierFilter,
       p_start: start.toISOString(),
@@ -171,7 +176,7 @@ export default function DashboardAnalytics() {
       if (e) { setError(e.message); return; }
       setSummary(data ?? { stages: {}, responses: {} });
     });
-  }, [user?.id, isAdmin, ownerId, regionFilter, tierFilter, start, end]);
+  }, [user?.id, isAdmin, effOwner, regionFilter, tierFilter, start, end]);
 
   // Contact and Account lists: contacts in scope (RLS limits SDRs to their own)
   useEffect(() => {
@@ -195,10 +200,14 @@ export default function DashboardAnalytics() {
   }, [user?.id]);
 
   const inScope = useMemo(() => (contacts || []).filter(c =>
-    (!isAdmin || !ownerId || c.owner_id === ownerId) &&
+    (isAdmin
+      ? (!ownerId || c.owner_id === ownerId)
+      : (isSubAdmin && view === 'team'
+          ? (memberId ? c.owner_id === memberId : c.owner_id !== user?.id)
+          : c.owner_id === user?.id)) &&
     (!regionFilter || regionOf(c) === regionFilter) &&
     (tierFilter === 'ALL' || c.accounts?.tier === tierFilter)
-  ), [contacts, isAdmin, ownerId, regionFilter, tierFilter]);
+  ), [contacts, isAdmin, isSubAdmin, view, memberId, user?.id, ownerId, regionFilter, tierFilter]);
 
   const regionOptions = useMemo(() => [...new Set((contacts || []).map(regionOf))].sort(), [contacts]);
   const ownerName = id => profileNames[id] || owners.find(o => o.id === id)?.name || (id === user?.id ? (profile?.full_name || 'Me') : 'Owner');
@@ -364,6 +373,24 @@ export default function DashboardAnalytics() {
 
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center', marginBottom: 16 }}>
         {TABS.map(t => <button key={t.key} onClick={() => setTab(t.key)} style={segBtn(tab === t.key)}>{t.label}</button>)}
+        {isSubAdmin && (
+          <div style={{ display: 'flex', gap: 4, background: '#f5f5f3', borderRadius: 8, padding: 3, marginLeft: 12 }}>
+            {[['my', 'My view'], ['team', 'Team view']].map(([k, l]) => (
+              <button key={k} onClick={() => { setView(k); if (k === 'my') setMemberId(''); }}
+                style={{ padding: '5px 12px', borderRadius: 6, border: 'none', fontSize: 12, fontWeight: 500, cursor: 'pointer',
+                  background: view === k ? '#fff' : 'transparent', color: view === k ? '#111' : '#888',
+                  boxShadow: view === k ? '0 1px 2px rgba(0,0,0,0.08)' : 'none' }}>{l}</button>
+            ))}
+          </div>
+        )}
+        {isSubAdmin && view === 'team' && (
+          <select value={memberId} onChange={e => setMemberId(e.target.value)} style={inputStyle}>
+            <option value="">All my reporters</option>
+            {Object.entries(profileNames).sort((a, b) => a[1].localeCompare(b[1])).map(([id, name]) => (
+              <option key={id} value={id}>{name}</option>
+            ))}
+          </select>
+        )}
         <select value={tierFilter} onChange={e => setTierFilter(e.target.value)} style={{ ...inputStyle, marginLeft: 'auto' }}>
           <option value="ALL">All tiers</option>
           <option value="P1">P1</option>
