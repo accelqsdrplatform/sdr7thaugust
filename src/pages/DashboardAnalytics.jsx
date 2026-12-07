@@ -375,7 +375,34 @@ export default function DashboardAnalytics() {
 
       {error && <div style={{ fontSize: 12, color: '#b91c1c', marginBottom: 12 }}>{error}</div>}
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 16, marginBottom: 16 }}>
+      {tab === 'reach' && (
+        cur === null ? <div style={{ fontSize: 12, color: '#bbb' }}>Loading…</div> : DIMS.map(d => (
+          <div key={d.key} style={card}>
+            <div style={{ fontSize: 14, fontWeight: 700, color: '#111', marginBottom: 10 }}>{d.label}</div>
+            {reachTable(d)}
+          </div>
+        ))
+      )}
+
+      {tab === 'contact' && (
+        <div style={card}>
+          <div style={{ fontSize: 13, color: '#666', marginBottom: 10 }}>
+            {contacts === null ? 'Loading contacts…' : `Showing ${Math.min(visibleContacts.length, 500)} of ${visibleContacts.length} contacts`}
+          </div>
+          {contacts !== null && contactTable()}
+        </div>
+      )}
+
+      {tab === 'account' && (
+        <div style={card}>
+          <div style={{ fontSize: 13, color: '#666', marginBottom: 10 }}>
+            {contacts === null ? 'Loading accounts…' : `Showing ${Math.min(accountRows.length, 500)} of ${accountRows.length} accounts`}
+          </div>
+          {contacts !== null && accountTable()}
+        </div>
+      )}
+
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 16, marginTop: 16, marginBottom: 16 }}>
         <div style={{ ...card, marginBottom: 0 }}>
           <div style={{ fontSize: 14, fontWeight: 700, color: '#111', marginBottom: 4 }}>Pipeline by stage<Info text="Current snapshot of contact status for the selected scope. It does not change with the date range." /></div>
           <div style={{ fontSize: 11, color: '#888', marginBottom: 10 }}>Snapshot, all dates</div>
@@ -409,33 +436,6 @@ export default function DashboardAnalytics() {
           )}
         </div>
       </div>
-
-      {tab === 'reach' && (
-        cur === null ? <div style={{ fontSize: 12, color: '#bbb' }}>Loading…</div> : DIMS.map(d => (
-          <div key={d.key} style={card}>
-            <div style={{ fontSize: 14, fontWeight: 700, color: '#111', marginBottom: 10 }}>{d.label}</div>
-            {reachTable(d)}
-          </div>
-        ))
-      )}
-
-      {tab === 'contact' && (
-        <div style={card}>
-          <div style={{ fontSize: 13, color: '#666', marginBottom: 10 }}>
-            {contacts === null ? 'Loading contacts…' : `Showing ${Math.min(visibleContacts.length, 500)} of ${visibleContacts.length} contacts`}
-          </div>
-          {contacts !== null && contactTable()}
-        </div>
-      )}
-
-      {tab === 'account' && (
-        <div style={card}>
-          <div style={{ fontSize: 13, color: '#666', marginBottom: 10 }}>
-            {contacts === null ? 'Loading accounts…' : `Showing ${Math.min(accountRows.length, 500)} of ${accountRows.length} accounts`}
-          </div>
-          {contacts !== null && accountTable()}
-        </div>
-      )}
 
       <div style={{ fontSize: 11, color: '#aaa', marginTop: 8 }}>
         Reply rate = contacts who responded ÷ contacts emailed in the period. Positive rate = Prospect + Warm ÷ responses. Arrows compare with the previous period of the same length. Persona, pitch type and campaign come from each contact; a contact with several pitch types is counted under its primary pitch.
