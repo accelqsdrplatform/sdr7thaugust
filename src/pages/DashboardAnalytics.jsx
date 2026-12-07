@@ -115,6 +115,28 @@ const isOverdue = c => c.next_followup && new Date(c.next_followup) < new Date()
 
 const th = { textAlign: 'left', fontSize: 11, color: '#888', fontWeight: 600, padding: '8px 10px', borderBottom: '0.5px solid #e8e8e4', whiteSpace: 'nowrap' };
 const td = { fontSize: 12, color: '#333', padding: '7px 10px', borderBottom: '0.5px solid #f2f2f0', whiteSpace: 'nowrap' };
+const thNum = { ...th, textAlign: 'right' };
+const tdNum = { ...td, textAlign: 'right', verticalAlign: 'top' };
+const DIM_TITLE = { industry: 'Industry', region: 'Region', tier: 'Tier', sdr: 'Owner', persona: 'Persona', pitch_type: 'Pitch type', campaign: 'Campaign' };
+const dimTitle = key => DIM_TITLE[key] || key;
+
+// Total with a P1 / P2 split underneath as small chips; zero values are muted
+function SplitCell({ total, p1, p2, alert }) {
+  const chip = (label, v, bg, fg) => (
+    <span style={{ display: 'inline-block', fontSize: 10, fontWeight: 600, padding: '1px 6px', borderRadius: 10, marginRight: 4, background: Number(v) ? bg : '#f5f5f3', color: Number(v) ? fg : '#bbb' }}>
+      {label} {num(v)}
+    </span>
+  );
+  return (
+    <div>
+      <div style={{ fontSize: 13, fontWeight: 600, color: alert && Number(total) > 0 ? '#dc2626' : '#111' }}>{num(total)}</div>
+      <div style={{ marginTop: 3 }}>
+        {chip('P1', p1, '#e8f0fe', '#1d4ed8')}
+        {chip('P2', p2, '#fef3c7', '#b45309')}
+      </div>
+    </div>
+  );
+}
 const card = { background: '#fff', border: '0.5px solid #e8e8e4', borderRadius: 12, padding: 16, marginBottom: 16, overflowX: 'auto' };
 
 export default function DashboardAnalytics() {
@@ -384,40 +406,55 @@ export default function DashboardAnalytics() {
   };
 
   const accountStatusTable = (dim) => {
-    const rows = (accountStatusRows || []).filter(r => r.dim === dim.key).sort((a, b) => Number(b.accounts) - Number(a.accounts));
+    const rows = (accountStatusRows || [])
+      .filter(r => r.dim === dim.key)
+      .sort((a, b) => (a.key === '(none)') - (b.key === '(none)') || Number(b.accounts) - Number(a.accounts));
     if (!rows.length) return <div style={{ fontSize: 12, color: '#aaa' }}>No accounts in scope.</div>;
+
+    const sum = k => rows.reduce((s, r) => s + Number(r[k] || 0), 0);
+    const totals = {
+      accounts: sum('accounts'), accounts_p1: sum('accounts_p1'), accounts_p2: sum('accounts_p2'),
+      not_started: sum('not_started'), not_started_p1: sum('not_started_p1'), not_started_p2: sum('not_started_p2'),
+      in_progress: sum('in_progress'), in_progress_p1: sum('in_progress_p1'), in_progress_p2: sum('in_progress_p2'),
+      responded: sum('responded'), responded_p1: sum('responded_p1'), responded_p2: sum('responded_p2'),
+      overdue: sum('overdue'), overdue_p1: sum('overdue_p1'), overdue_p2: sum('overdue_p2'),
+    };
+    const metrics = [
+      ['accounts', 'Accounts', false],
+      ['not_started', 'Not started', false],
+      ['in_progress', 'In progress', false],
+      ['responded', 'With responses', false],
+      ['overdue', 'Overdue', true],
+    ];
+    const labelOf = r => (dim.key === 'sdr' ? ownerName(r.key) : (r.key === '(none)' ? 'Not set' : r.key));
+
     return (
       <table style={{ width: '100%', borderCollapse: 'collapse' }}>
         <thead>
           <tr>
-            <th style={th}>{dim.key === 'sdr' ? 'Owner' : dim.label.replace('By ', '')}</th>
-            <Th label="Accounts" />
-            <Th label="Not started" />
-            <Th label="In progress" />
-            <Th label="With responses" />
-            <Th label="Overdue" />
+            <th style={th}>{dimTitle(dim.key)}</th>
+            {metrics.map(([k, label]) => <th key={k} style={thNum}>{label}</th>)}
           </tr>
         </thead>
         <tbody>
-          {rows.map(r => {
-            const label = dim.key === 'sdr' ? ownerName(r.key) : r.key;
-            const cell = (total, p1, p2, color) => (
-              <td style={td}>
-                <div style={{ fontWeight: 600, color: color || '#333' }}>{num(total)}</div>
-                <div style={{ fontSize: 10, color: '#888', marginTop: 2 }}>P1 {num(p1)} · P2 {num(p2)}</div>
+          {rows.map(r => (
+            <tr key={`${dim.key}-${r.key}`} style={{ background: r.key === '(none)' ? '#fafaf8' : 'transparent' }}>
+              <td style={{ ...td, fontWeight: 600, color: r.key === '(none)' ? '#888' : '#111' }}>{labelOf(r)}</td>
+              {metrics.map(([k, , alert]) => (
+                <td key={k} style={tdNum}>
+                  <SplitCell total={r[k]} p1={r[`${k}_p1`]} p2={r[`${k}_p2`]} alert={alert} />
+                </td>
+              ))}
+            </tr>
+          ))}
+          <tr>
+            <td style={{ ...td, fontWeight: 700, borderTop: '1px solid #e8e8e4', borderBottom: 'none' }}>Total</td>
+            {metrics.map(([k, , alert]) => (
+              <td key={k} style={{ ...tdNum, borderTop: '1px solid #e8e8e4', borderBottom: 'none' }}>
+                <SplitCell total={totals[k]} p1={totals[`${k}_p1`]} p2={totals[`${k}_p2`]} alert={alert} />
               </td>
-            );
-            return (
-              <tr key={`${dim.key}-${r.key}`}>
-                <td style={{ ...td, fontWeight: 600 }}>{label}</td>
-                {cell(r.accounts, r.accounts_p1, r.accounts_p2)}
-                {cell(r.not_started, r.not_started_p1, r.not_started_p2)}
-                {cell(r.in_progress, r.in_progress_p1, r.in_progress_p2)}
-                {cell(r.responded, r.responded_p1, r.responded_p2)}
-                {cell(r.overdue, r.overdue_p1, r.overdue_p2, Number(r.overdue) > 0 ? '#dc2626' : '#333')}
-              </tr>
-            );
-          })}
+            ))}
+          </tr>
         </tbody>
       </table>
     );
