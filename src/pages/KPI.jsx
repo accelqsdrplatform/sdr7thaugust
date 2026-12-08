@@ -164,14 +164,15 @@ export default function KPI({ externalRange = null } = {}) {
       </div>
 
       {/* Filters (hidden when the page supplies a shared range) */}
-      {!externalRange && <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center', marginBottom: 16 }}>
+      {/* My view / Team view always shown; period buttons hidden when the page supplies a shared range */}
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center', marginBottom: 16 }}>
         <button onClick={() => setView('my')} style={segBtn(view === 'my')}>My view</button>
         <button onClick={() => setView('team')} style={segBtn(view === 'team')}>Team view</button>
-        <span style={{ width: 8 }} />
-        {PERIODS.map(p => (
+        {!externalRange && <span style={{ width: 8 }} />}
+        {!externalRange && PERIODS.map(p => (
           <button key={p.key} onClick={() => setPeriod(p.key)} style={segBtn(period === p.key)}>{p.label}</button>
         ))}
-        {period === 'custom' && (
+        {!externalRange && period === 'custom' && (
           <>
             <input type="date" value={customFrom} max={customTo} onChange={e => setCustomFrom(e.target.value)} style={inputStyle} />
             <span style={{ fontSize: 12, color: '#888' }}>to</span>
@@ -184,7 +185,7 @@ export default function KPI({ externalRange = null } = {}) {
             {owners.map(o => <option key={o.id} value={o.id}>{o.name}</option>)}
           </select>
         )}
-      </div>}
+      </div>
 
       {error &&<div style={{ fontSize: 12, color: '#b91c1c', marginBottom: 12 }}>{error}</div>}
       {rows === null && <div style={{ fontSize: 12, color: '#bbb' }}>Loading…</div>}
