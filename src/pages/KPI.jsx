@@ -2,9 +2,11 @@ import { useEffect, useMemo, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../context/AuthContext';
 
-// KPI page. Counts come from the kpi_summary() database function, which
-// applies the date range and the owner scope (admin: all SDRs or one SDR;
-// everyone else: their own numbers only).
+// KPI page. Counts come from the kpi_summary database functions, which apply
+// the date range and the owner scope.
+//   My view:   the user's own numbers.
+//   Team view: the user's whole team (sub-admin: self + reports; admin: all SDRs,
+//              or one SDR when picked in the dropdown).
 
 const PERIODS = [
   { key: 'day', label: 'Day' },
@@ -103,7 +105,8 @@ export default function KPI({ externalRange = null } = {}) {
   const [customFrom, setCustomFrom] = useState(isoDate(new Date()));
   const [customTo, setCustomTo] = useState(isoDate(new Date()));
   const [owners, setOwners] = useState([]);
-  const [ownerId, setOwnerId] = useState(''); // '' = all SDRs (admin only)
+  const [ownerId, setOwnerId] = useState(''); // '' = all SDRs (admin only, Team view)
+  const [view, setView] = useState(isAdmin ? 'team' : 'my'); // 'my' | 'team'
   const [rows, setRows] = useState(null);
   const [prevRows, setPrevRows] = useState([]);
   const [error, setError] = useState('');
@@ -121,17 +124,22 @@ export default function KPI({ externalRange = null } = {}) {
   useEffect(() => {
     if (!user?.id) return;
     setError('');
-    const owner = isAdmin && ownerId ? ownerId : null;
-    Promise.all([
-      supabase.rpc('kpi_summary', { p_start: start.toISOString(), p_end: end.toISOString(), p_owner: owner }),
-      supabase.rpc('kpi_summary', { p_start: prevStart.toISOString(), p_end: prevEnd.toISOString(), p_owner: owner }),
-    ]).then(([cur, prev]) => {
+    // Team view for everyone except an admin who picked one SDR; My view is the user's own numbers.
+    const teamAll = view === 'team' && !(isAdmin && ownerId);
+    const call = (s, e) => teamAll
+      ? supabase.rpc('kpi_summary_team', { p_start: s.toISOString(), p_end: e.toISOString() })
+      : supabase.rpc('kpi_summary', {
+          p_start: s.toISOString(),
+          p_end: e.toISOString(),
+          p_owner: view === 'my' ? user.id : ownerId,
+        });
+    Promise.all([call(start, end), call(prevStart, prevEnd)]).then(([cur, prev]) => {
       const err = cur.error || prev.error;
       if (err) { setError(err.message); setRows([]); setPrevRows([]); return; }
       setRows(cur.data || []);
       setPrevRows(prev.data || []);
     });
-  }, [user?.id, isAdmin, ownerId, start, end, prevStart, prevEnd]);
+  }, [user?.id, isAdmin, view, ownerId, start, end, prevStart, prevEnd]);
 
   const byGroup = name => (rows || []).find(r => r.group_name === name) || {};
   const prevByGroup = name => (prevRows || []).find(r => r.group_name === name) || {};
@@ -148,11 +156,18 @@ export default function KPI({ externalRange = null } = {}) {
     <div style={{ padding: '24px 28px', maxWidth: 1100 }}>
       <div style={{ fontSize: 22, fontWeight: 700, color: '#111' }}>KPI</div>
       <div style={{ fontSize: 13, color: '#888', marginBottom: 18 }}>
-        {isAdmin && !ownerId ? 'All SDRs' : isAdmin ? (owners.find(o => o.id === ownerId)?.name || 'SDR') : 'Your numbers'} · {fmtRange}
+        {view === 'my'
+          ? 'Your numbers'
+          : isAdmin && ownerId
+            ? (owners.find(o => o.id === ownerId)?.name || 'SDR')
+            : isAdmin ? 'All SDRs' : 'Your team'} · {fmtRange}
       </div>
 
       {/* Filters (hidden when the page supplies a shared range) */}
       {!externalRange && <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center', marginBottom: 16 }}>
+        <button onClick={() => setView('my')} style={segBtn(view === 'my')}>My view</button>
+        <button onClick={() => setView('team')} style={segBtn(view === 'team')}>Team view</button>
+        <span style={{ width: 8 }} />
         {PERIODS.map(p => (
           <button key={p.key} onClick={() => setPeriod(p.key)} style={segBtn(period === p.key)}>{p.label}</button>
         ))}
@@ -163,7 +178,7 @@ export default function KPI({ externalRange = null } = {}) {
             <input type="date" value={customTo} min={customFrom} onChange={e => setCustomTo(e.target.value)} style={inputStyle} />
           </>
         )}
-        {isAdmin && (
+        {isAdmin && view === 'team' && (
           <select value={ownerId} onChange={e => setOwnerId(e.target.value)} style={{ ...inputStyle, marginLeft: 'auto' }}>
             <option value="">All SDRs</option>
             {owners.map(o => <option key={o.id} value={o.id}>{o.name}</option>)}
