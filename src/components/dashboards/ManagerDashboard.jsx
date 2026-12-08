@@ -1,8 +1,15 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { supabase } from '../../lib/supabase';
 import { useAuth } from '../../context/AuthContext';
 import EmailMetricsPanel from './EmailMetricsPanel';
 
+// Sub-admin dashboard. Same section order as the SDR and admin dashboards:
+//   1. Header
+//   2. One filter bar: account tier + date range + My view / Team view
+//   3. Headline counts and top performer
+//   4. Email activity stats, pipeline by stage, responses by type, emails by day
+//   5. Teams under me
+//   6. All team activity
 export default function ManagerDashboard() {
   const { user, profile } = useAuth();
   const [stats, setStats] = useState({ contacts: 0, replies: 0, meetings: 0, bounced: 0 });
@@ -12,6 +19,16 @@ export default function ManagerDashboard() {
   const [teamIds, setTeamIds] = useState([]);
   const [teamMembers, setTeamMembers] = useState([]);
   const [tierFilter, setTierFilter] = useState('P1');
+
+  // One shared filter for every email-activity section on this page.
+  const [range, setRange] = useState(7);
+  const [customFrom, setCustomFrom] = useState('');
+  const [customTo, setCustomTo] = useState('');
+  const [showCustom, setShowCustom] = useState(false);
+  const [viewMode, setViewMode] = useState('team');
+  const [selectedMemberId, setSelectedMemberId] = useState('');
+  const filter = useMemo(() => ({ range, setRange, customFrom, setCustomFrom, customTo, setCustomTo, showCustom, setShowCustom, viewMode, setViewMode, selectedMemberId, setSelectedMemberId }),
+    [range, customFrom, customTo, showCustom, viewMode, selectedMemberId]);
 
   useEffect(() => {
     async function load() {
@@ -72,20 +89,22 @@ export default function ManagerDashboard() {
     load();
   }, [user.id, tierFilter]);
 
+  const panelProps = { ownIds: [user.id], teamMembers, defaultView: 'team', showToggle: true, controlled: filter };
+
   return (
     <div style={{ padding: 24 }}>
       <div style={{ marginBottom: 20 }}>
         <h1 style={{ fontSize: 20, fontWeight: 600, color: '#111', margin: 0 }}>Sub-Admin dashboard</h1>
         <p style={{ fontSize: 13, color: '#888', margin: '3px 0 0' }}>{profile?.full_name} · {profile?.region}</p>
-        <div style={{ marginTop: 10, display: 'flex', alignItems: 'center', gap: 8 }}>
-          <span style={{ fontSize: 12, color: '#666' }}>Showing accounts:</span>
-          <select value={tierFilter} onChange={e => setTierFilter(e.target.value)} title="Account tier" style={{ padding: '6px 14px', borderRadius: 8, border: '0.5px solid #e8e8e4', background: tierFilter === 'P1' ? '#111' : tierFilter === 'P2' ? '#d97706' : '#2563eb', color: '#fff', fontSize: 12, fontWeight: 600, cursor: 'pointer' }}><option value="P1">P1</option><option value="P2">P2</option><option value="ALL">P1+P2</option></select>
-        </div>
       </div>
 
-      <EmailMetricsPanel ownIds={[user.id]} teamMembers={teamMembers} showToggle defaultView="team" />
+      {/* One filter bar for the whole page: account tier + date range + My/Team view */}
+      <EmailMetricsPanel {...panelProps} section="filter"
+        leadingControls={
+          <select value={tierFilter} onChange={e => setTierFilter(e.target.value)} title="Account tier" style={{ padding: '6px 14px', borderRadius: 20, border: '1.5px solid #e8e8e4', fontSize: 12, fontWeight: 600, cursor: 'pointer', background: tierFilter === 'P1' ? '#111' : tierFilter === 'P2' ? '#d97706' : '#2563eb', color: '#fff' }}><option value="P1">P1</option><option value="P2">P2</option><option value="ALL">P1+P2</option></select>
+        } />
 
-      {/* Stats */}
+      {/* Headline counts */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4,1fr)', gap: 12, marginBottom: 20 }}>
         {[
           { label: 'Active contacts', value: stats.contacts },
@@ -105,6 +124,11 @@ export default function ManagerDashboard() {
           🏆 Top performer this period: <strong>{topPerformer.name}</strong> — {topPerformer.replies} replies
         </div>
       )}
+
+      <EmailMetricsPanel {...panelProps} section="stats" />
+      <EmailMetricsPanel {...panelProps} section="pipeline" />
+      <EmailMetricsPanel {...panelProps} section="responses" />
+      <EmailMetricsPanel {...panelProps} section="daily" />
 
       {/* Teams table */}
       <div style={{ background: '#fff', border: '0.5px solid #e8e8e4', borderRadius: 12, overflow: 'hidden', marginBottom: 16 }}>
