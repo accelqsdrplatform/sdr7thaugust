@@ -184,7 +184,7 @@ const SECTION_LABEL = { fontSize: 11, fontWeight: 600, color: '#888', marginBott
 // controlled: { range, setRange, customFrom, setCustomFrom, customTo,
 // setCustomTo, showCustom, setShowCustom } so several sections can share one
 // filter placed elsewhere on the page.
-export default function EmailMetricsPanel({ ownIds, teamMembers, showToggle, defaultView, onRangeChange, showActivity = true, showSummary = true, showDaily = showActivity, section = 'all', controlled = null }) {
+export default function EmailMetricsPanel({ ownIds, teamMembers, showToggle, defaultView, onRangeChange, showActivity = true, showSummary = true, showDaily = showActivity, section = 'all', controlled = null, leadingControls = null }) {
   const teamIds = (teamMembers || []).map(m => m.id);
   const ownerNameById = Object.fromEntries((teamMembers || []).map(m => [m.id, m.name]));
   const [rangeLocal, setRangeLocal] = useState(7);
@@ -557,7 +557,10 @@ export default function EmailMetricsPanel({ ownIds, teamMembers, showToggle, def
       <div style={CARD}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
           <div style={{ fontSize: 13, fontWeight: 600, color: '#111' }}>Date range</div>
-          {controlsJSX}
+          <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+            {leadingControls}
+            {controlsJSX}
+          </div>
         </div>
         {customRowJSX}
       </div>

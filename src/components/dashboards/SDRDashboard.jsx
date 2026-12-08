@@ -62,8 +62,13 @@ export default function SDRDashboard() {
           Good day, {profile?.full_name?.split(' ')[0] || 'there'} 👋
         </h1>
         <p style={{ fontSize: 13, color: '#888', margin: '3px 0 0' }}>Your outreach summary</p>
-        <select value={tierFilter} onChange={e => setTierFilter(e.target.value)} title="Account tier" style={{ padding: '3px 10px', borderRadius: 20, border: '1.5px solid #e0e0e0', fontSize: 11, fontWeight: 600, cursor: 'pointer', background: tierFilter === 'P1' ? '#111' : tierFilter === 'P2' ? '#d97706' : '#2563eb', color: '#fff', marginTop: 8 }}><option value="P1">P1</option><option value="P2">P2</option><option value="ALL">P1+P2</option></select>
       </div>
+
+      {/* One filter bar for the whole page: account tier + date range (My view / Team view toggle lives here too) */}
+      <EmailMetricsPanel {...panelProps} section="filter" showToggle
+        leadingControls={
+          <select value={tierFilter} onChange={e => setTierFilter(e.target.value)} title="Account tier" style={{ padding: '6px 14px', borderRadius: 20, border: '1.5px solid #e0e0e0', fontSize: 12, fontWeight: 600, cursor: 'pointer', background: tierFilter === 'P1' ? '#111' : tierFilter === 'P2' ? '#d97706' : '#2563eb', color: '#fff' }}><option value="P1">P1</option><option value="P2">P2</option><option value="ALL">P1+P2</option></select>
+        } />
 
       {/* Headline cards */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4,1fr)', gap: 12, marginBottom: 20 }}>
@@ -76,9 +81,6 @@ export default function SDRDashboard() {
         <MetricCard label="Total responded" value={responded}
           sub={`${pct(responded, contacted)} of contacted`} subColor="#059669" />
       </div>
-
-      {/* One date filter for the whole page (My view / Team view toggle lives here too) */}
-      <EmailMetricsPanel {...panelProps} section="filter" showToggle />
 
       {/* Email activity stats */}
       <EmailMetricsPanel {...panelProps} section="stats" />
