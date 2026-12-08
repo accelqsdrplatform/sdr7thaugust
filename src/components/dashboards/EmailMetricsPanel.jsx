@@ -234,7 +234,18 @@ export default function EmailMetricsPanel({ ownIds, teamMembers, showToggle, def
       if (!dayStageMap[key]) dayStageMap[key] = {};
       dayStageMap[key][stg] = (dayStageMap[key][stg] || 0) + 1;
     });
-    const stageCols = STAGE_ORDER.filter(s => stagesSeen.has(s)).concat([...stagesSeen].filter(s => !STAGE_ORDER.includes(s)));
+    // Pipeline stages first (in funnel order), then "Templated step N" columns
+    // in numeric order (1, 2, 3...), then anything else alphabetically.
+    const stepNum = s => { const m = /^Templated step (\d+)$/.exec(s); return m ? parseInt(m[1], 10) : null; };
+    const stageCols = [...stagesSeen].sort((a, b) => {
+      const ai = STAGE_ORDER.indexOf(a), bi = STAGE_ORDER.indexOf(b);
+      if (ai !== -1 || bi !== -1) return (ai === -1 ? Infinity : ai) - (bi === -1 ? Infinity : bi);
+      const an = stepNum(a), bn = stepNum(b);
+      if (an !== null && bn !== null) return an - bn;
+      if (an !== null) return -1;
+      if (bn !== null) return 1;
+      return a.localeCompare(b);
+    });
     setDailyStageCols(stageCols);
     setDailyEmails(Object.keys(dayStageMap).sort().map(k => {
       const counts = dayStageMap[k];
