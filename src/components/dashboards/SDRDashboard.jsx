@@ -60,12 +60,10 @@ export default function SDRDashboard() {
           sub={`${pct(responded, contacted)} of contacted`} subColor="#059669" />
       </div>
 
-      {/* Email activity: stats, pipeline & responses, emails sent by day.
-          My view / Team view toggle is kept (shows when the user has a team). */}
-      <EmailMetricsPanel ownIds={[user.id]} showToggle defaultView="my" teamMembers={[]} />
-
-      {/* KPI page embedded in the dashboard */}
-      <KPI />
+      {/* Order: Email activity stats -> KPI -> Pipeline by stage -> Responses
+          by type -> Emails sent by day. My view / Team view toggle is kept. */}
+      <EmailMetricsPanel ownIds={[user.id]} showToggle defaultView="my" teamMembers={[]}
+        between={<div style={{ marginTop: 16 }}><KPI /></div>} />
     </div>
   );
 }
