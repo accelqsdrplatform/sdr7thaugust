@@ -98,7 +98,9 @@ function TrendBadge({ cur, prev }) {
 
 // externalRange: when a page supplies one shared date range (e.g. the SDR
 // dashboard's top filter), KPI uses it and hides its own period buttons.
-export default function KPI({ externalRange = null } = {}) {
+// externalView / onViewChange: when a dashboard's shared filter bar owns My view / Team view,
+// KPI follows it and hides its own toggle.
+export default function KPI({ externalRange = null, externalView, onViewChange } = {}) {
   const { user, profile } = useAuth();
   const isAdmin = profile?.role === 'admin';
   const [period, setPeriod] = useState('week');
@@ -106,7 +108,9 @@ export default function KPI({ externalRange = null } = {}) {
   const [customTo, setCustomTo] = useState(isoDate(new Date()));
   const [owners, setOwners] = useState([]);
   const [ownerId, setOwnerId] = useState(''); // '' = all SDRs (admin only, Team view)
-  const [view, setView] = useState(isAdmin ? 'team' : 'my'); // 'my' | 'team'
+  const [localView, setLocalView] = useState(isAdmin ? 'team' : 'my'); // 'my' | 'team'
+  const view = externalView ?? localView;
+  const setView = v => { setLocalView(v); if (onViewChange) onViewChange(v); };
   const [rows, setRows] = useState(null);
   const [prevRows, setPrevRows] = useState([]);
   const [error, setError] = useState('');
@@ -166,8 +170,10 @@ export default function KPI({ externalRange = null } = {}) {
       {/* Filters (hidden when the page supplies a shared range) */}
       {/* My view / Team view always shown; period buttons hidden when the page supplies a shared range */}
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center', marginBottom: 16 }}>
-        <button onClick={() => setView('my')} style={segBtn(view === 'my')}>My view</button>
-        <button onClick={() => setView('team')} style={segBtn(view === 'team')}>Team view</button>
+        {externalView === undefined && <>
+          <button onClick={() => setView('my')} style={segBtn(view === 'my')}>My view</button>
+          <button onClick={() => setView('team')} style={segBtn(view === 'team')}>Team view</button>
+        </>}
         {!externalRange && <span style={{ width: 8 }} />}
         {!externalRange && PERIODS.map(p => (
           <button key={p.key} onClick={() => setPeriod(p.key)} style={segBtn(period === p.key)}>{p.label}</button>
