@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../context/AuthContext';
+import EmailMetricsPanel from '../components/dashboards/EmailMetricsPanel';
 
 // Dashboard Analytics: Reach / Contact / Account views for the signed-in user's
 // scope (admin: all SDRs or one SDR; everyone else: own contacts only).
@@ -605,6 +606,12 @@ export default function DashboardAnalytics() {
           </div>
         ))
       )}
+
+      {/* Emails sent by day for the same scope as the page (owner or reporters, view-as aware) */}
+      {(() => {
+        const emailIds = effOwner ? [effOwner] : Object.keys(profileNames);
+        return emailIds.length ? <div style={{ marginBottom: 16 }}><EmailMetricsPanel ownIds={emailIds} showToggle={false} /></div> : null;
+      })()}
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 16, marginTop: 16, marginBottom: 16 }}>
         <div style={{ ...card, marginBottom: 0 }}>
