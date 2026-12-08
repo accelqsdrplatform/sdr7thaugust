@@ -128,6 +128,35 @@ async function fetchTemplateSendRows(ids, stage, startIso, endIso) {
     .sort((a, b) => b.total - a.total);
 }
 
+// Contacts and accounts touched in the range: distinct contacts that had an
+// email sent in the period, and distinct accounts those contacts belong to.
+async function fetchTouched(ids, startIso, endIso) {
+  const contactIds = new Set();
+  let from = 0;
+  for (;;) {
+    const { data } = await supabase
+      .from('emails')
+      .select('contact_id')
+      .in('owner_id', ids)
+      .gte('sent_at', startIso)
+      .lte('sent_at', endIso)
+      .not('contact_id', 'is', null)
+      .order('id')
+      .range(from, from + 999);
+    if (!data || data.length === 0) break;
+    data.forEach(r => contactIds.add(r.contact_id));
+    if (data.length < 1000) break;
+    from += 1000;
+  }
+  const accountIds = new Set();
+  const idArr = [...contactIds];
+  for (let i = 0; i < idArr.length; i += 500) {
+    const { data } = await supabase.from('contacts').select('account_id').in('id', idArr.slice(i, i + 500)).not('account_id', 'is', null);
+    (data || []).forEach(c => accountIds.add(c.account_id));
+  }
+  return { contacts: contactIds.size, accounts: accountIds.size };
+}
+
 function groupDrillDownRowsByOwner(rows, ownerNameById) {
   const map = new Map();
   for (const r of rows) {
@@ -264,10 +293,10 @@ export default function EmailMetricsPanel({ ownIds, teamMembers, showToggle, def
     if (onRangeChange) onRangeChange({ start, end });
     const ids = scopeIds && scopeIds.length ? scopeIds : ['00000000-0000-0000-0000-000000000000'];
 
-    const [{ count: emailsSent }, { count: responses }, { count: contactsAdded }, breakdownRes, dailyRowsRes, { count: freshYetToContact }] = await Promise.all([
+    const [{ count: emailsSent }, { count: responses }, touched, breakdownRes, dailyRowsRes, { count: freshYetToContact }] = await Promise.all([
       supabase.from('emails').select('id', { count: 'exact', head: true }).in('owner_id', ids).gte('sent_at', startIso).lte('sent_at', endIso),
       supabase.from('email_responses').select('id', { count: 'exact', head: true }).in('owner_id', ids).in('response_type', RESPONSE_ORDER).gte('responded_at', startIso).lte('responded_at', endIso),
-      supabase.from('contacts').select('id', { count: 'exact', head: true }).in('owner_id', ids).gte('created_at', startIso).lte('created_at', endIso),
+      fetchTouched(ids, startIso, endIso),
       // Pipeline/response/accounts-added counts computed inside Postgres via
       // email_metrics_breakdown() -- see add_email_metrics_breakdown_rpc.sql.
       // Stays a single fast round trip no matter how large contacts gets.
@@ -279,10 +308,9 @@ export default function EmailMetricsPanel({ ownIds, teamMembers, showToggle, def
       supabase.from('contacts').select('id', { count: 'exact', head: true }).in('owner_id', ids).eq('status', 'Fresh').is('next_followup', null),
     ]);
     const breakdown = breakdownRes.data;
-    const accountsAdded = breakdown?.accounts_added || 0;
     const dailyRows = dailyRowsRes.data;
 
-    setStats({ emailsSent: emailsSent || 0, responses: responses || 0, contactsAdded: contactsAdded || 0, accountsAdded });
+    setStats({ emailsSent: emailsSent || 0, responses: responses || 0, contactsTouched: touched.contacts, accountsTouched: touched.accounts });
 
     const pc = {};
     STAGE_ORDER.forEach(s => { pc[s] = (breakdown?.stage_counts || {})[s] || 0; });
@@ -401,8 +429,8 @@ export default function EmailMetricsPanel({ ownIds, teamMembers, showToggle, def
       <StatCard label="Emails sent" value={stats.emailsSent} color="#2563eb" />
       <StatCard label="Responses received" value={stats.responses}
         sub={stats.emailsSent ? `${Math.round((stats.responses / stats.emailsSent) * 1000) / 10}% reply rate` : null} color="#059669" />
-      <StatCard label="Contacts added" value={stats.contactsAdded} color="#7c3aed" />
-      <StatCard label="Accounts added" value={stats.accountsAdded} color="#d97706" />
+      <StatCard label="Contacts touched" value={stats.contactsTouched} color="#7c3aed" />
+      <StatCard label="Accounts touched" value={stats.accountsTouched} color="#d97706" />
     </div>
   );
 
