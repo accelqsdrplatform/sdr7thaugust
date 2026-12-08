@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { supabase } from '../../lib/supabase';
 import { useAuth } from '../../context/AuthContext';
-import EmailMetricsPanel from './EmailMetricsPanel';
+import EmailMetricsPanel, { computeRange } from './EmailMetricsPanel';
+import KPI from '../../pages/KPI';
 
 // Org overview (admin). Same section order as the SDR dashboard:
 //   1. Header
@@ -72,6 +73,7 @@ export default function DirectorDashboard() {
   }, [tierFilter]);
 
   const replyRate = stats.total ? Math.round((stats.replies / stats.total) * 100) : 0;
+  const kpiRange = useMemo(() => computeRange(range, customFrom, customTo), [range, customFrom, customTo]);
   const panelProps = { ownIds: [user.id], teamMembers, defaultView: 'team', showToggle: true, controlled: filter };
 
   return (
@@ -111,6 +113,12 @@ export default function DirectorDashboard() {
       </div>
 
       <EmailMetricsPanel {...panelProps} section="stats" />
+
+      {/* KPI, driven by the same filter bar (My view / Team view + admin SDR picker) */}
+      <div style={{ marginBottom: 16 }}>
+        <KPI externalRange={kpiRange} />
+      </div>
+
       <EmailMetricsPanel {...panelProps} section="pipeline" />
       <EmailMetricsPanel {...panelProps} section="responses" />
       <EmailMetricsPanel {...panelProps} section="daily" />
