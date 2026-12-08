@@ -341,7 +341,7 @@ export default function EmailMetricsPanel({ ownIds, teamMembers, showToggle, def
         </div>
       </div>
       )}
-      {showActivity && dailyEmails.length > 0 && (
+      {showActivity && (
         <div style={{ marginTop: 16, paddingTop: 16, borderTop: '0.5px solid #f0f0ee' }}>
           <div style={{ fontSize: 11, fontWeight: 600, color: '#888', marginBottom: 8, textTransform: 'uppercase', letterSpacing: '0.04em' }}>Emails sent by day</div>
           <div style={{ overflowX: 'auto' }}>
@@ -356,6 +356,9 @@ export default function EmailMetricsPanel({ ownIds, teamMembers, showToggle, def
                 </tr>
               </thead>
               <tbody>
+                {!loading && dailyEmails.length === 0 && (
+                  <tr><td colSpan={dailyStageCols.length + 2} style={{ padding: '10px', color: '#aaa', fontSize: 12 }}>No emails sent in this period.</td></tr>
+                )}
                 {dailyEmails.map(d => (
                   <tr key={d.date} style={{ borderBottom: '0.5px solid #f5f5f3' }}>
                     <td style={{ padding: '6px 10px', color: '#555', whiteSpace: 'nowrap' }}>{new Date(d.date + 'T00:00:00').toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</td>
