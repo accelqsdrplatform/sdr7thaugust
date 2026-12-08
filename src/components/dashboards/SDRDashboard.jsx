@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { supabase } from '../../lib/supabase';
 import { useAuth } from '../../context/AuthContext';
-import EmailMetricsPanel from './EmailMetricsPanel';
+import EmailMetricsPanel, { computeRange } from './EmailMetricsPanel';
 import KPI from '../../pages/KPI';
 
 function MetricCard({ label, value, sub, subColor, accent }) {
@@ -14,13 +14,28 @@ function MetricCard({ label, value, sub, subColor, accent }) {
   );
 }
 
-// SDR dashboard: same layout as the owner (Org overview) dashboard -- one
-// Email activity panel with the My view / Team view toggle, then the KPI
-// page. Owner leaderboard now lives on its own page in the menu.
+// SDR dashboard. Order, top to bottom, each in its own section:
+//   1. Headline cards (contacts / contacted / untouched / responded)
+//   2. Date filter (one filter drives every section below)
+//   3. Email activity stats
+//   4. KPI
+//   5. Pipeline by stage
+//   6. Responses by type
+//   7. Emails sent by day
+// My view / Team view toggle is kept in the filter section.
 export default function SDRDashboard() {
   const { user, profile } = useAuth();
   const [contacts, setContacts] = useState([]);
   const [loading, setLoading] = useState(true); const [tierFilter, setTierFilter] = useState('P1');
+
+  // One shared date filter for every section on this page.
+  const [range, setRange] = useState(7);
+  const [customFrom, setCustomFrom] = useState('');
+  const [customTo, setCustomTo] = useState('');
+  const [showCustom, setShowCustom] = useState(false);
+  const filter = useMemo(() => ({ range, setRange, customFrom, setCustomFrom, customTo, setCustomTo, showCustom, setShowCustom }),
+    [range, customFrom, customTo, showCustom]);
+  const kpiRange = useMemo(() => computeRange(range, customFrom, customTo), [range, customFrom, customTo]);
 
   useEffect(() => {
     async function load() { let tierAccountIds = null; if (tierFilter && tierFilter !== 'ALL') { const { data: tAcc } = await supabase.from('accounts').select('id').eq('tier', tierFilter).eq('owner_id', user.id); tierAccountIds = (tAcc||[]).map(a=>a.id); }
@@ -38,6 +53,8 @@ export default function SDRDashboard() {
   const responded = contacts.filter(c => c.response_type && !c.bounced).length;
   const pct = (n, d) => (d ? `${(n / d * 100).toFixed(0)}%` : '—');
 
+  const panelProps = { ownIds: [user.id], teamMembers: [], defaultView: 'my', controlled: filter };
+
   return (
     <div style={{ padding: 24 }}>
       <div style={{ marginBottom: 20 }}>
@@ -45,8 +62,13 @@ export default function SDRDashboard() {
           Good day, {profile?.full_name?.split(' ')[0] || 'there'} 👋
         </h1>
         <p style={{ fontSize: 13, color: '#888', margin: '3px 0 0' }}>Your outreach summary</p>
-        <select value={tierFilter} onChange={e => setTierFilter(e.target.value)} title="Account tier" style={{ padding: '3px 10px', borderRadius: 20, border: '1.5px solid #e0e0e0', fontSize: 11, fontWeight: 600, cursor: 'pointer', background: tierFilter === 'P1' ? '#111' : tierFilter === 'P2' ? '#d97706' : '#2563eb', color: '#fff', marginTop: 8 }}><option value="P1">P1</option><option value="P2">P2</option><option value="ALL">P1+P2</option></select>
       </div>
+
+      {/* One filter bar for the whole page: account tier + date range (My view / Team view toggle lives here too) */}
+      <EmailMetricsPanel {...panelProps} section="filter" showToggle
+        leadingControls={
+          <select value={tierFilter} onChange={e => setTierFilter(e.target.value)} title="Account tier" style={{ padding: '6px 14px', borderRadius: 20, border: '1.5px solid #e0e0e0', fontSize: 12, fontWeight: 600, cursor: 'pointer', background: tierFilter === 'P1' ? '#111' : tierFilter === 'P2' ? '#d97706' : '#2563eb', color: '#fff' }}><option value="P1">P1</option><option value="P2">P2</option><option value="ALL">P1+P2</option></select>
+        } />
 
       {/* Headline cards */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4,1fr)', gap: 12, marginBottom: 20 }}>
@@ -60,12 +82,17 @@ export default function SDRDashboard() {
           sub={`${pct(responded, contacted)} of contacted`} subColor="#059669" />
       </div>
 
-      {/* Email activity: stats, pipeline & responses, emails sent by day.
-          My view / Team view toggle is kept (shows when the user has a team). */}
-      <EmailMetricsPanel ownIds={[user.id]} showToggle defaultView="my" teamMembers={[]} />
+      {/* Email activity stats */}
+      <EmailMetricsPanel {...panelProps} section="stats" />
 
-      {/* KPI page embedded in the dashboard */}
-      <KPI />
+      {/* KPI, driven by the same date filter */}
+      <div style={{ marginBottom: 16 }}>
+        <KPI externalRange={kpiRange} />
+      </div>
+
+      <EmailMetricsPanel {...panelProps} section="pipeline" />
+      <EmailMetricsPanel {...panelProps} section="responses" />
+      <EmailMetricsPanel {...panelProps} section="daily" />
     </div>
   );
 }
