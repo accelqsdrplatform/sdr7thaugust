@@ -58,13 +58,13 @@ export default function SDRDashboard() {
       </div>
 
       {/* Email activity */}
-      <EmailMetricsPanel ownIds={[user.id]} showSummary={false} />
+      <EmailMetricsPanel ownIds={[user.id]} showSummary={false} showDaily={false} />
 
       {/* KPI page embedded in the dashboard */}
       <KPI />
 
       {/* Pipeline by stage and responses by type */}
-      <EmailMetricsPanel ownIds={[user.id]} showActivity={false} />
+      <EmailMetricsPanel ownIds={[user.id]} showActivity={false} showDaily />
     </div>
   );
 }
