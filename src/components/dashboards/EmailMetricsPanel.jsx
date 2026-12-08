@@ -82,6 +82,52 @@ async function fetchResponseDrillDownRows(ids, responseType, startIso, endIso) {
   }));
 }
 
+// Templated-send drill-down: for one "Templated step N" stage on one day,
+// returns which template was sent and how many times each rep sent it.
+// Sources from emails (source_type='template', source_id = templates.id).
+async function fetchTemplateSendRows(ids, stage, startIso, endIso) {
+  const rows = [];
+  let from = 0;
+  for (;;) {
+    const { data } = await supabase
+      .from('emails')
+      .select('id, source_id, owner_id')
+      .in('owner_id', ids)
+      .eq('source_type', 'template')
+      .eq('stage', stage)
+      .gte('sent_at', startIso)
+      .lte('sent_at', endIso)
+      .order('id')
+      .range(from, from + 999);
+    if (!data || data.length === 0) break;
+    rows.push(...data);
+    if (data.length < 1000) break;
+    from += 1000;
+  }
+  const templateIds = [...new Set(rows.map(r => r.source_id).filter(Boolean))];
+  const nameById = {};
+  if (templateIds.length) {
+    const { data } = await supabase.from('templates').select('id, name').in('id', templateIds);
+    (data || []).forEach(t => { nameById[t.id] = t.name; });
+  }
+  const byTemplate = new Map();
+  for (const r of rows) {
+    const tid = r.source_id || 'unknown';
+    if (!byTemplate.has(tid)) byTemplate.set(tid, { templateId: tid, name: nameById[tid] || 'Unknown template', total: 0, owners: new Map() });
+    const t = byTemplate.get(tid);
+    t.total += 1;
+    t.owners.set(r.owner_id, (t.owners.get(r.owner_id) || 0) + 1);
+  }
+  return Array.from(byTemplate.values())
+    .map(t => ({
+      templateId: t.templateId,
+      name: t.name,
+      total: t.total,
+      owners: Array.from(t.owners.entries()).map(([ownerId, count]) => ({ ownerId, count })).sort((a, b) => b.count - a.count),
+    }))
+    .sort((a, b) => b.total - a.total);
+}
+
 function groupDrillDownRowsByOwner(rows, ownerNameById) {
   const map = new Map();
   for (const r of rows) {
@@ -155,6 +201,17 @@ export default function EmailMetricsPanel({ ownIds, teamMembers, showToggle, def
     : ownIds;
 
   useEffect(() => { load(); }, [range, customFrom, customTo, viewMode, selectedMemberId, JSON.stringify(ownIds), JSON.stringify(teamIds)]);
+
+  async function openTemplateDrillDown(stage, dateKey) {
+    const ids = scopeIds && scopeIds.length ? scopeIds : ['00000000-0000-0000-0000-000000000000'];
+    const dayLabel = new Date(dateKey + 'T00:00:00').toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+    const title = stage + ' -- ' + dayLabel;
+    setDrillDown({ mode: 'template', title, groups: [], expandedOwnerId: null, loading: true });
+    const start = new Date(dateKey + 'T00:00:00');
+    const end = new Date(dateKey + 'T23:59:59.999');
+    const groups = await fetchTemplateSendRows(ids, stage, start.toISOString(), end.toISOString());
+    setDrillDown({ mode: 'template', title, groups, expandedOwnerId: null, loading: false });
+  }
 
   async function openDrillDown(field, value, title) {
     const ids = scopeIds && scopeIds.length ? scopeIds : ['00000000-0000-0000-0000-000000000000'];
@@ -373,9 +430,14 @@ export default function EmailMetricsPanel({ ownIds, teamMembers, showToggle, def
                 {dailyEmails.map(d => (
                   <tr key={d.date} style={{ borderBottom: '0.5px solid #f5f5f3' }}>
                     <td style={{ padding: '6px 10px', color: '#555', whiteSpace: 'nowrap' }}>{new Date(d.date + 'T00:00:00').toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</td>
-                    {dailyStageCols.map(s => (
-                      <td key={s} style={{ padding: '6px 10px', textAlign: 'right', color: STAGE_COLORS[s] || '#555' }}>{d.counts[s] || 0}</td>
-                    ))}
+                    {dailyStageCols.map(s => {
+                      const n = d.counts[s] || 0;
+                      const clickable = n > 0 && s.startsWith('Templated step');
+                      return (
+                        <td key={s} onClick={() => clickable && openTemplateDrillDown(s, d.date)}
+                          style={{ padding: '6px 10px', textAlign: 'right', color: STAGE_COLORS[s] || '#555', cursor: clickable ? 'pointer' : 'default', textDecoration: clickable ? 'underline' : 'none', textDecorationColor: '#d1d5db' }}>{n}</td>
+                      );
+                    })}
                     <td style={{ padding: '6px 10px', textAlign: 'right', fontWeight: 700, color: '#2563eb' }}>{d.total}</td>
                   </tr>
                 ))}
@@ -400,6 +462,29 @@ export default function EmailMetricsPanel({ ownIds, teamMembers, showToggle, def
             )}
             {drillDown.loading ? (
               <div style={{ color: '#888', fontSize: 13 }}>Loading...</div>
+            ) : drillDown.mode === 'template' ? (
+              drillDown.groups.length === 0 ? (
+                <div style={{ color: '#888', fontSize: 13 }}>No templated emails found.</div>
+              ) : (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                  {drillDown.groups.map(t => (
+                    <div key={t.templateId} style={{ padding: '8px 10px', borderRadius: 7, border: '1px solid #f0f0ee' }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 13, fontWeight: 600, color: '#222' }}>
+                        <span>{t.name}</span>
+                        <span style={{ color: '#2563eb' }}>{t.total}</span>
+                      </div>
+                      <div style={{ marginTop: 6, display: 'flex', flexDirection: 'column', gap: 4 }}>
+                        {t.owners.map(o => (
+                          <div key={o.ownerId} style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, color: '#555' }}>
+                            <span>{ownerNameById[o.ownerId] || (ownIds.length === 1 && o.ownerId === ownIds[0] ? 'You' : 'Unassigned')}</span>
+                            <span style={{ fontWeight: 700 }}>{o.count}</span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )
             ) : drillDown.mode === 'response' ? (
               drillDown.groups.length === 0 ? (
                 <div style={{ color: '#888', fontSize: 13 }}>No responses found.</div>
@@ -440,7 +525,7 @@ export default function EmailMetricsPanel({ ownIds, teamMembers, showToggle, def
                 ))}
               </div>
             )}
-            <div style={{ marginTop: 12, fontSize: 11, color: '#aaa' }}>This shows who is currently classified this way -- the platform doesn't store the actual reply text, only the classification a rep assigns.</div>
+            {drillDown.mode !== 'template' && <div style={{ marginTop: 12, fontSize: 11, color: '#aaa' }}>This shows who is currently classified this way -- the platform doesn't store the actual reply text, only the classification a rep assigns.</div>}
           </div>
         </div>
       )}
