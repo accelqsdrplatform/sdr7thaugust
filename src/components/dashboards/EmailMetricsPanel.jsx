@@ -128,33 +128,54 @@ async function fetchTemplateSendRows(ids, stage, startIso, endIso) {
     .sort((a, b) => b.total - a.total);
 }
 
-// Contacts and accounts touched in the range: distinct contacts that had an
-// email sent in the period, and distinct accounts those contacts belong to.
-async function fetchTouched(ids, startIso, endIso) {
-  const contactIds = new Set();
+// Shared fetch cache: all sections of one page that ask for the same scope and
+// date range reuse one request (instead of each section querying again), and
+// repeat requests within a short window reuse the last result.
+const SHARED_TTL_MS = 20000;
+const sharedCache = new Map();
+function sharedFetch(key, fn) {
+  const hit = sharedCache.get(key);
+  if (hit && Date.now() - hit.t < SHARED_TTL_MS) return hit.p;
+  const p = fn().catch(err => { sharedCache.delete(key); throw err; });
+  sharedCache.set(key, { t: Date.now(), p });
+  return p;
+}
+
+// Pulls every row for a query, one page at a time (PostgREST caps each call).
+async function fetchAllRows(build) {
+  const rows = [];
   let from = 0;
   for (;;) {
-    const { data } = await supabase
-      .from('emails')
-      .select('contact_id')
-      .in('owner_id', ids)
-      .gte('sent_at', startIso)
-      .lte('sent_at', endIso)
-      .not('contact_id', 'is', null)
-      .order('id')
-      .range(from, from + 999);
+    const { data } = await build().range(from, from + 999);
     if (!data || data.length === 0) break;
-    data.forEach(r => contactIds.add(r.contact_id));
+    rows.push(...data);
     if (data.length < 1000) break;
     from += 1000;
   }
-  const accountIds = new Set();
-  const idArr = [...contactIds];
-  for (let i = 0; i < idArr.length; i += 500) {
-    const { data } = await supabase.from('contacts').select('account_id').in('id', idArr.slice(i, i + 500)).not('account_id', 'is', null);
-    (data || []).forEach(c => accountIds.add(c.account_id));
-  }
-  return { contacts: contactIds.size, accounts: accountIds.size };
+  return rows;
+}
+
+// Everything the panel shows for one scope + range, fetched once.
+async function fetchPanelData(ids, startIso, endIso) {
+  const [emailsSentRes, responsesRes, touchedRes, breakdownRes, freshRes, dailyRows] = await Promise.all([
+    supabase.from('emails').select('id', { count: 'exact', head: true }).in('owner_id', ids).gte('sent_at', startIso).lte('sent_at', endIso),
+    supabase.from('email_responses').select('id', { count: 'exact', head: true }).in('owner_id', ids).in('response_type', RESPONSE_ORDER).gte('responded_at', startIso).lte('responded_at', endIso),
+    // Distinct contacts and accounts touched, counted inside Postgres.
+    supabase.rpc('email_touched_counts', { p_ids: ids, p_start: startIso, p_end: endIso }).single(),
+    // Pipeline/response counts computed inside Postgres via email_metrics_breakdown().
+    supabase.rpc('email_metrics_breakdown', { ids, start_ts: startIso, end_ts: endIso }).single(),
+    // Fresh splits into "Yet to Contact" (never enrolled) vs "Fresh" (in the queue).
+    supabase.from('contacts').select('id', { count: 'exact', head: true }).in('owner_id', ids).eq('status', 'Fresh').is('next_followup', null),
+    fetchAllRows(() => supabase.from('emails').select('sent_at, stage').in('owner_id', ids).gte('sent_at', startIso).lte('sent_at', endIso).order('id')),
+  ]);
+  return {
+    emailsSent: emailsSentRes.count || 0,
+    responses: responsesRes.count || 0,
+    touched: { contacts: touchedRes.data?.contacts || 0, accounts: touchedRes.data?.accounts || 0 },
+    breakdown: breakdownRes.data,
+    freshYetToContact: freshRes.count || 0,
+    dailyRows,
+  };
 }
 
 function groupDrillDownRowsByOwner(rows, ownerNameById) {
@@ -298,28 +319,15 @@ export default function EmailMetricsPanel({ ownIds, teamMembers, showToggle, def
     if (onRangeChange) onRangeChange({ start, end });
     const ids = scopeIds && scopeIds.length ? scopeIds : ['00000000-0000-0000-0000-000000000000'];
 
-    const [{ count: emailsSent }, { count: responses }, touched, breakdownRes, dailyRowsRes, { count: freshYetToContact }] = await Promise.all([
-      supabase.from('emails').select('id', { count: 'exact', head: true }).in('owner_id', ids).gte('sent_at', startIso).lte('sent_at', endIso),
-      supabase.from('email_responses').select('id', { count: 'exact', head: true }).in('owner_id', ids).in('response_type', RESPONSE_ORDER).gte('responded_at', startIso).lte('responded_at', endIso),
-      fetchTouched(ids, startIso, endIso),
-      // Pipeline/response/accounts-added counts computed inside Postgres via
-      // email_metrics_breakdown() -- see add_email_metrics_breakdown_rpc.sql.
-      // Stays a single fast round trip no matter how large contacts gets.
-      supabase.rpc('email_metrics_breakdown', { ids, start_ts: startIso, end_ts: endIso }).single(),
-      supabase.from('emails').select('sent_at, stage').in('owner_id', ids).gte('sent_at', startIso).lte('sent_at', endIso),
-      // Fresh splits into "Yet to Contact" (never enrolled -- no next_followup
-      // set) vs. "Fresh" (enrolled and waiting in the Follow-up Queue), so the
-      // pipeline card matches what the queue actually shows.
-      supabase.from('contacts').select('id', { count: 'exact', head: true }).in('owner_id', ids).eq('status', 'Fresh').is('next_followup', null),
-    ]);
-    const breakdown = breakdownRes.data;
-    const dailyRows = dailyRowsRes.data;
+    // Shared by every section on the page: one fetch per scope + range.
+    const data = await sharedFetch(JSON.stringify([ids, startIso, endIso]), () => fetchPanelData(ids, startIso, endIso));
+    const { breakdown, dailyRows, touched, emailsSent, responses, freshYetToContact } = data;
 
-    setStats({ emailsSent: emailsSent || 0, responses: responses || 0, contactsTouched: touched.contacts, accountsTouched: touched.accounts });
+    setStats({ emailsSent, responses, contactsTouched: touched.contacts, accountsTouched: touched.accounts });
 
     const pc = {};
     STAGE_ORDER.forEach(s => { pc[s] = (breakdown?.stage_counts || {})[s] || 0; });
-    pc.freshYetToContact = freshYetToContact || 0;
+    pc.freshYetToContact = freshYetToContact;
     pc.Fresh = Math.max(0, (pc.Fresh || 0) - pc.freshYetToContact);
     setPipelineCounts(pc);
     const rc = {};
