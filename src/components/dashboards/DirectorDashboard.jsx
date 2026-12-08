@@ -116,7 +116,7 @@ export default function DirectorDashboard() {
 
       {/* KPI, driven by the same filter bar (My view / Team view + admin SDR picker) */}
       <div style={{ marginBottom: 16 }}>
-        <KPI externalRange={kpiRange} />
+        <KPI externalRange={kpiRange} externalView={filter.viewMode} onViewChange={filter.setViewMode} />
       </div>
 
       <EmailMetricsPanel {...panelProps} section="pipeline" />

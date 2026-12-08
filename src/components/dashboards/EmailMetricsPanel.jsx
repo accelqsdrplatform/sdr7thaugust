@@ -591,8 +591,10 @@ export default function EmailMetricsPanel({ ownIds, teamMembers, showToggle, def
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
           <div style={{ fontSize: 13, fontWeight: 600, color: '#111' }}>Date range</div>
           <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+            {toggleJSX}
+            {memberJSX}
             {leadingControls}
-            {controlsJSX}
+            {pillsJSX}
           </div>
         </div>
         {customRowJSX}
