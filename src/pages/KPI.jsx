@@ -94,7 +94,9 @@ function TrendBadge({ cur, prev }) {
   );
 }
 
-export default function KPI() {
+// externalRange: when a page supplies one shared date range (e.g. the SDR
+// dashboard's top filter), KPI uses it and hides its own period buttons.
+export default function KPI({ externalRange = null } = {}) {
   const { user, profile } = useAuth();
   const isAdmin = profile?.role === 'admin';
   const [period, setPeriod] = useState('week');
@@ -106,8 +108,8 @@ export default function KPI() {
   const [prevRows, setPrevRows] = useState([]);
   const [error, setError] = useState('');
 
-  const [start, end] = useMemo(() => rangeFor(period, customFrom, customTo), [period, customFrom, customTo]);
-  const [prevStart, prevEnd] = useMemo(() => prevRangeFor(period, start, end), [period, start, end]);
+  const [start, end] = useMemo(() => externalRange ? [externalRange.start, externalRange.end] : rangeFor(period, customFrom, customTo), [externalRange, period, customFrom, customTo]);
+  const [prevStart, prevEnd] = useMemo(() => prevRangeFor(externalRange ? 'custom' : period, start, end), [externalRange, period, start, end]);
 
   useEffect(() => {
     if (!isAdmin) return;
@@ -149,8 +151,8 @@ export default function KPI() {
         {isAdmin && !ownerId ? 'All SDRs' : isAdmin ? (owners.find(o => o.id === ownerId)?.name || 'SDR') : 'Your numbers'} · {fmtRange}
       </div>
 
-      {/* Filters */}
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center', marginBottom: 16 }}>
+      {/* Filters (hidden when the page supplies a shared range) */}
+      {!externalRange && <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center', marginBottom: 16 }}>
         {PERIODS.map(p => (
           <button key={p.key} onClick={() => setPeriod(p.key)} style={segBtn(period === p.key)}>{p.label}</button>
         ))}
@@ -167,9 +169,9 @@ export default function KPI() {
             {owners.map(o => <option key={o.id} value={o.id}>{o.name}</option>)}
           </select>
         )}
-      </div>
+      </div>}
 
-      {error && <div style={{ fontSize: 12, color: '#b91c1c', marginBottom: 12 }}>{error}</div>}
+      {error &&<div style={{ fontSize: 12, color: '#b91c1c', marginBottom: 12 }}>{error}</div>}
       {rows === null && <div style={{ fontSize: 12, color: '#bbb' }}>Loading…</div>}
 
       {rows !== null && (
