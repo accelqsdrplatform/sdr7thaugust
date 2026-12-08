@@ -132,7 +132,7 @@ function StatCard({ label, value, sub, color }) {
 // spots: activity = stat cards + emails-by-day table; summary = pipeline by
 // stage + responses by type. Both default to true, so other dashboards are
 // unchanged.
-export default function EmailMetricsPanel({ ownIds, teamMembers, showToggle, defaultView, onRangeChange, showActivity = true, showSummary = true }) {
+export default function EmailMetricsPanel({ ownIds, teamMembers, showToggle, defaultView, onRangeChange, showActivity = true, showSummary = true, showDaily = showActivity }) {
   const teamIds = (teamMembers || []).map(m => m.id);
   const ownerNameById = Object.fromEntries((teamMembers || []).map(m => [m.id, m.name]));
   const [range, setRange] = useState(7);
@@ -341,7 +341,7 @@ export default function EmailMetricsPanel({ ownIds, teamMembers, showToggle, def
         </div>
       </div>
       )}
-      {showActivity && (
+      {showDaily && (
         <div style={{ marginTop: 16, paddingTop: 16, borderTop: '0.5px solid #f0f0ee' }}>
           <div style={{ fontSize: 11, fontWeight: 600, color: '#888', marginBottom: 8, textTransform: 'uppercase', letterSpacing: '0.04em' }}>Emails sent by day</div>
           <div style={{ overflowX: 'auto' }}>
