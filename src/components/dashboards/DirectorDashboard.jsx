@@ -58,7 +58,10 @@ export default function DirectorDashboard() {
       <div style={{ marginBottom: 20 }}>
         <h1 style={{ fontSize: 20, fontWeight: 600, color: '#111', margin: 0 }}>Org overview</h1>
         <p style={{ fontSize: 13, color: '#888', margin: '3px 0 0' }}>{profile?.full_name} · Admin · All teams</p>
-        <button onClick={() => setTierFilter(tierFilter === 'P1' ? 'P2' : tierFilter === 'P2' ? 'ALL' : 'P1')} title="Cycle: P1 → P2 → P1+P2" style={{ marginTop: 10, padding: '6px 14px', borderRadius: 8, border: '0.5px solid #e8e8e4', background: tierFilter === 'P1' ? '#111' : tierFilter === 'P2' ? '#d97706' : '#2563eb', color: '#fff', fontSize: 12, fontWeight: 600, cursor: 'pointer' }}>Showing: {tierFilter === 'ALL' ? 'P1+P2' : tierFilter} accounts (click to toggle)</button>
+        <div style={{ marginTop: 10, display: 'flex', alignItems: 'center', gap: 8 }}>
+          <span style={{ fontSize: 12, color: '#666' }}>Showing accounts:</span>
+          <select value={tierFilter} onChange={e => setTierFilter(e.target.value)} title="Account tier" style={{ padding: '6px 14px', borderRadius: 8, border: '0.5px solid #e8e8e4', background: tierFilter === 'P1' ? '#111' : tierFilter === 'P2' ? '#d97706' : '#2563eb', color: '#fff', fontSize: 12, fontWeight: 600, cursor: 'pointer' }}><option value="P1">P1</option><option value="P2">P2</option><option value="ALL">P1+P2</option></select>
+        </div>
       </div>
 
       {/* Stats grid */}
