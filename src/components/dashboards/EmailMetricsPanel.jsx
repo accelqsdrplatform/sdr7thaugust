@@ -138,7 +138,9 @@ function groupDrillDownRowsByOwner(rows, ownerNameById) {
   return Array.from(map.values()).sort((a, b) => b.contacts.length - a.contacts.length);
 }
 
-function computeRange(range, customFrom, customTo) {
+// Exported so a page (e.g. SDR dashboard) can turn the shared filter into a
+// date range for other sections such as the KPI block.
+export function computeRange(range, customFrom, customTo) {
   const now = new Date();
   if (range === 'custom' && customFrom && customTo) {
     return { start: new Date(customFrom + 'T00:00:00.000Z'), end: new Date(customTo + 'T23:59:59.999Z') };
@@ -168,23 +170,35 @@ function StatCard({ label, value, sub, color }) {
   );
 }
 
+const CARD = { background: '#fff', border: '0.5px solid #e8e8e4', borderRadius: 12, padding: 16, marginBottom: 16 };
+const SECTION_LABEL = { fontSize: 11, fontWeight: 600, color: '#888', marginBottom: 8, textTransform: 'uppercase', letterSpacing: '0.04em' };
+
 // Reusable Dashboard panel: emails sent vs. responses received, contacts
 // added, accounts added -- for a chosen date range (Today/Yesterday/7-90d/
 // custom), scoped to either the viewer's own book or their whole team.
 // Shared across SDR/POC/Manager/Director dashboards so the range picker and
 // metric definitions stay identical everywhere they appear.
 //
-// showActivity / showSummary let a page place the two halves in different
-// spots: activity = stat cards + emails-by-day table; summary = pipeline by
-// stage + responses by type. Both default to true, so other dashboards are
-// unchanged.
-export default function EmailMetricsPanel({ ownIds, teamMembers, showToggle, defaultView, onRangeChange, showActivity = true, showSummary = true, showDaily = showActivity, between = null }) {
+// section: 'all' (default, one card as before), or one of 'filter', 'stats',
+// 'pipeline', 'responses', 'daily' to render that piece as its own card.
+// controlled: { range, setRange, customFrom, setCustomFrom, customTo,
+// setCustomTo, showCustom, setShowCustom } so several sections can share one
+// filter placed elsewhere on the page.
+export default function EmailMetricsPanel({ ownIds, teamMembers, showToggle, defaultView, onRangeChange, showActivity = true, showSummary = true, showDaily = showActivity, section = 'all', controlled = null }) {
   const teamIds = (teamMembers || []).map(m => m.id);
   const ownerNameById = Object.fromEntries((teamMembers || []).map(m => [m.id, m.name]));
-  const [range, setRange] = useState(7);
-  const [customFrom, setCustomFrom] = useState('');
-  const [customTo, setCustomTo] = useState('');
-  const [showCustom, setShowCustom] = useState(false);
+  const [rangeLocal, setRangeLocal] = useState(7);
+  const [customFromLocal, setCustomFromLocal] = useState('');
+  const [customToLocal, setCustomToLocal] = useState('');
+  const [showCustomLocal, setShowCustomLocal] = useState(false);
+  const range = controlled ? controlled.range : rangeLocal;
+  const setRange = controlled ? controlled.setRange : setRangeLocal;
+  const customFrom = controlled ? controlled.customFrom : customFromLocal;
+  const setCustomFrom = controlled ? controlled.setCustomFrom : setCustomFromLocal;
+  const customTo = controlled ? controlled.customTo : customToLocal;
+  const setCustomTo = controlled ? controlled.setCustomTo : setCustomToLocal;
+  const showCustom = controlled ? controlled.showCustom : showCustomLocal;
+  const setShowCustom = controlled ? controlled.setShowCustom : setShowCustomLocal;
   const [viewMode, setViewMode] = useState(defaultView || 'my');
   const [stats, setStats] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -200,7 +214,8 @@ export default function EmailMetricsPanel({ ownIds, teamMembers, showToggle, def
     ? (selectedMemberId ? [selectedMemberId] : (teamIds && teamIds.length ? teamIds : ownIds))
     : ownIds;
 
-  useEffect(() => { load(); }, [range, customFrom, customTo, viewMode, selectedMemberId, JSON.stringify(ownIds), JSON.stringify(teamIds)]);
+  // The filter-only section doesn't show data, so it doesn't load anything.
+  useEffect(() => { if (section !== 'filter') load(); }, [range, customFrom, customTo, viewMode, selectedMemberId, JSON.stringify(ownIds), JSON.stringify(teamIds)]);
 
   async function openTemplateDrillDown(stage, dateKey) {
     const ids = scopeIds && scopeIds.length ? scopeIds : ['00000000-0000-0000-0000-000000000000'];
@@ -313,223 +328,305 @@ export default function EmailMetricsPanel({ ownIds, teamMembers, showToggle, def
     setLoading(false);
   }
 
-  const splitLayout = showActivity && showSummary;
+  // ---- Pieces -------------------------------------------------------------
 
-  return (
-    <div style={{ background: '#fff', border: '0.5px solid #e8e8e4', borderRadius: 12, padding: 16, marginBottom: 16 }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14, flexWrap: 'wrap', gap: 10 }}>
-        <div style={{ fontSize: 13, fontWeight: 600, color: '#111' }}>{showActivity ? 'Email activity' : 'Pipeline & responses'}</div>
-        <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-          {showToggle && teamIds && teamIds.length > 0 && (
-            <div style={{ display: 'flex', gap: 4, background: '#f5f5f3', borderRadius: 8, padding: 3 }}>
-              {['my', 'team'].map(m => (
-                <button key={m} onClick={() => { setViewMode(m); if (m === 'my') setSelectedMemberId(''); }}
-                  style={{ padding: '5px 12px', borderRadius: 6, border: 'none', fontSize: 12, fontWeight: 500, cursor: 'pointer',
-                    background: viewMode === m ? '#fff' : 'transparent', color: viewMode === m ? '#111' : '#888',
-                    boxShadow: viewMode === m ? '0 1px 2px rgba(0,0,0,0.08)' : 'none' }}>
-                  {m === 'my' ? 'My view' : 'Team view'}
-                </button>
-              ))}
-            </div>
-          )}
-          {showToggle && viewMode === 'team' && teamMembers && teamMembers.length > 0 && (
-            <select value={selectedMemberId} onChange={e => setSelectedMemberId(e.target.value)}
-              style={{ fontSize: 12, padding: '5px 8px', borderRadius: 6, border: '0.5px solid #e8e8e4', color: '#333', background: '#fff' }}>
-              <option value="">All team members</option>
-              {teamMembers.map(m => (
-                <option key={m.id} value={m.id}>{m.name || 'Unnamed'}</option>
-              ))}
-            </select>
-          )}
-          <div style={{ display: 'flex', gap: 4, background: '#f5f5f3', borderRadius: 8, padding: 3 }}>
-            {RANGE_OPTIONS.map(o => (
-              <button key={o.key} onClick={() => { setRange(o.key); setShowCustom(false); }}
-                style={{ padding: '5px 10px', borderRadius: 6, border: 'none', fontSize: 12, fontWeight: 500, cursor: 'pointer',
-                  background: range === o.key ? '#fff' : 'transparent', color: range === o.key ? '#111' : '#888',
-                  boxShadow: range === o.key ? '0 1px 2px rgba(0,0,0,0.08)' : 'none' }}>
-                {o.label}
-              </button>
-            ))}
-            <button onClick={() => setShowCustom(s => !s)}
-              style={{ padding: '5px 10px', borderRadius: 6, border: 'none', fontSize: 12, fontWeight: 500, cursor: 'pointer',
-                background: range === 'custom' ? '#fff' : 'transparent', color: range === 'custom' ? '#111' : '#888',
-                boxShadow: range === 'custom' ? '0 1px 2px rgba(0,0,0,0.08)' : 'none' }}>
-              Custom
-            </button>
-          </div>
-        </div>
-      </div>
-      {showCustom && (
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 14 }}>
-          <input type="date" value={customFrom} max={customTo || undefined} onChange={e => setCustomFrom(e.target.value)}
-            style={{ fontSize: 12, padding: '5px 8px', borderRadius: 6, border: '0.5px solid #e8e8e4' }} />
-          <span style={{ fontSize: 12, color: '#888' }}>to</span>
-          <input type="date" value={customTo} min={customFrom || undefined} onChange={e => setCustomTo(e.target.value)}
-            style={{ fontSize: 12, padding: '5px 8px', borderRadius: 6, border: '0.5px solid #e8e8e4' }} />
-          <button onClick={() => { if (customFrom && customTo) setRange('custom'); }}
-            style={{ padding: '5px 12px', borderRadius: 6, border: 'none', fontSize: 12, fontWeight: 600, cursor: 'pointer', background: '#2563eb', color: '#fff' }}>
-            Apply
-          </button>
-        </div>
-      )}
-      {showActivity && (loading || !stats ? (
-        <div style={{ color: '#aaa', fontSize: 13, padding: '10px 0' }}>Loading…</div>
-      ) : (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4,1fr)', gap: 12 }}>
-          <StatCard label="Emails sent" value={stats.emailsSent} color="#2563eb" />
-          <StatCard label="Responses received" value={stats.responses}
-            sub={stats.emailsSent ? `${Math.round((stats.responses / stats.emailsSent) * 1000) / 10}% reply rate` : null} color="#059669" />
-          <StatCard label="Contacts added" value={stats.contactsAdded} color="#7c3aed" />
-          <StatCard label="Accounts added" value={stats.accountsAdded} color="#d97706" />
+  const toggleJSX = showToggle && teamIds && teamIds.length > 0 && (
+    <div style={{ display: 'flex', gap: 4, background: '#f5f5f3', borderRadius: 8, padding: 3 }}>
+      {['my', 'team'].map(m => (
+        <button key={m} onClick={() => { setViewMode(m); if (m === 'my') setSelectedMemberId(''); }}
+          style={{ padding: '5px 12px', borderRadius: 6, border: 'none', fontSize: 12, fontWeight: 500, cursor: 'pointer',
+            background: viewMode === m ? '#fff' : 'transparent', color: viewMode === m ? '#111' : '#888',
+            boxShadow: viewMode === m ? '0 1px 2px rgba(0,0,0,0.08)' : 'none' }}>
+          {m === 'my' ? 'My view' : 'Team view'}
+        </button>
+      ))}
+    </div>
+  );
+
+  const memberJSX = showToggle && viewMode === 'team' && teamMembers && teamMembers.length > 0 && (
+    <select value={selectedMemberId} onChange={e => setSelectedMemberId(e.target.value)}
+      style={{ fontSize: 12, padding: '5px 8px', borderRadius: 6, border: '0.5px solid #e8e8e4', color: '#333', background: '#fff' }}>
+      <option value="">All team members</option>
+      {teamMembers.map(m => (
+        <option key={m.id} value={m.id}>{m.name || 'Unnamed'}</option>
+      ))}
+    </select>
+  );
+
+  const pillsJSX = (
+    <div style={{ display: 'flex', gap: 4, background: '#f5f5f3', borderRadius: 8, padding: 3 }}>
+      {RANGE_OPTIONS.map(o => (
+        <button key={o.key} onClick={() => { setRange(o.key); setShowCustom(false); }}
+          style={{ padding: '5px 10px', borderRadius: 6, border: 'none', fontSize: 12, fontWeight: 500, cursor: 'pointer',
+            background: range === o.key ? '#fff' : 'transparent', color: range === o.key ? '#111' : '#888',
+            boxShadow: range === o.key ? '0 1px 2px rgba(0,0,0,0.08)' : 'none' }}>
+          {o.label}
+        </button>
+      ))}
+      <button onClick={() => setShowCustom(s => !s)}
+        style={{ padding: '5px 10px', borderRadius: 6, border: 'none', fontSize: 12, fontWeight: 500, cursor: 'pointer',
+          background: range === 'custom' ? '#fff' : 'transparent', color: range === 'custom' ? '#111' : '#888',
+          boxShadow: range === 'custom' ? '0 1px 2px rgba(0,0,0,0.08)' : 'none' }}>
+        Custom
+      </button>
+    </div>
+  );
+
+  const controlsJSX = (
+    <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+      {toggleJSX}
+      {memberJSX}
+      {pillsJSX}
+    </div>
+  );
+
+  const customRowJSX = showCustom && (
+    <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 12 }}>
+      <input type="date" value={customFrom} max={customTo || undefined} onChange={e => setCustomFrom(e.target.value)}
+        style={{ fontSize: 12, padding: '5px 8px', borderRadius: 6, border: '0.5px solid #e8e8e4' }} />
+      <span style={{ fontSize: 12, color: '#888' }}>to</span>
+      <input type="date" value={customTo} min={customFrom || undefined} onChange={e => setCustomTo(e.target.value)}
+        style={{ fontSize: 12, padding: '5px 8px', borderRadius: 6, border: '0.5px solid #e8e8e4' }} />
+      <button onClick={() => { if (customFrom && customTo) setRange('custom'); }}
+        style={{ padding: '5px 12px', borderRadius: 6, border: 'none', fontSize: 12, fontWeight: 600, cursor: 'pointer', background: '#2563eb', color: '#fff' }}>
+        Apply
+      </button>
+    </div>
+  );
+
+  const statsJSX = loading || !stats ? (
+    <div style={{ color: '#aaa', fontSize: 13, padding: '10px 0' }}>Loading…</div>
+  ) : (
+    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4,1fr)', gap: 12 }}>
+      <StatCard label="Emails sent" value={stats.emailsSent} color="#2563eb" />
+      <StatCard label="Responses received" value={stats.responses}
+        sub={stats.emailsSent ? `${Math.round((stats.responses / stats.emailsSent) * 1000) / 10}% reply rate` : null} color="#059669" />
+      <StatCard label="Contacts added" value={stats.contactsAdded} color="#7c3aed" />
+      <StatCard label="Accounts added" value={stats.accountsAdded} color="#d97706" />
+    </div>
+  );
+
+  const pipelineJSX = (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+      {STAGE_ORDER.map(s => (
+        <div key={s} onClick={() => (pipelineCounts[s] || 0) > 0 && openDrillDown('status', s, (STAGE_LABELS[s] || s) + ' -- Pipeline by stage')} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 12.5, cursor: (pipelineCounts[s] || 0) > 0 ? 'pointer' : 'default' }}>
+          <span style={{ color: '#555' }}>{STAGE_LABELS[s] || s}</span>
+          <span style={{ fontWeight: 700, color: STAGE_COLORS[s] }}>{pipelineCounts[s] || 0}</span>
         </div>
       ))}
-      {between}
-      {showSummary && (
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 20, marginTop: splitLayout ? 16 : 0, paddingTop: splitLayout ? 16 : 0, borderTop: splitLayout ? '0.5px solid #f0f0ee' : 'none' }}>
-        <div>
-          <div style={{ fontSize: 11, fontWeight: 600, color: '#888', marginBottom: 8, textTransform: 'uppercase', letterSpacing: '0.04em' }}>Pipeline by stage</div>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-            {STAGE_ORDER.map(s => (
-              <div key={s} onClick={() => (pipelineCounts[s] || 0) > 0 && openDrillDown('status', s, (STAGE_LABELS[s] || s) + ' -- Pipeline by stage')} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 12.5, cursor: (pipelineCounts[s] || 0) > 0 ? 'pointer' : 'default' }}>
-                <span style={{ color: '#555' }}>{STAGE_LABELS[s] || s}</span>
-                <span style={{ fontWeight: 700, color: STAGE_COLORS[s] }}>{pipelineCounts[s] || 0}</span>
-              </div>
-            ))}
-          </div>
-        </div>
-        <div>
-          <div style={{ fontSize: 11, fontWeight: 600, color: '#888', marginBottom: 8, textTransform: 'uppercase', letterSpacing: '0.04em' }}>Responses by type</div>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-            {RESPONSE_ORDER.map(r => (
-              <div key={r} onClick={() => (responseCounts[r] || 0) > 0 && openDrillDown('response_type', r, RESPONSE_LABELS[r] + ' -- Responses by type')} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 12.5, cursor: (responseCounts[r] || 0) > 0 ? 'pointer' : 'default' }}>
-                <span style={{ color: '#555' }}>{RESPONSE_LABELS[r]}</span>
-                <span style={{ fontWeight: 700, color: RESPONSE_COLORS[r] }}>{responseCounts[r] || 0}</span>
-              </div>
-            ))}
-          </div>
-        </div>
-      </div>
-      )}
-      {showDaily && (
-        <div style={{ marginTop: 16, paddingTop: 16, borderTop: '0.5px solid #f0f0ee' }}>
-          <div style={{ fontSize: 11, fontWeight: 600, color: '#888', marginBottom: 8, textTransform: 'uppercase', letterSpacing: '0.04em' }}>Emails sent by day</div>
-          <div style={{ overflowX: 'auto' }}>
-            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12.5 }}>
-              <thead>
-                <tr style={{ borderBottom: '0.5px solid #f0f0ee' }}>
-                  <th style={{ padding: '6px 10px', textAlign: 'left', fontSize: 11, color: '#999', fontWeight: 500 }}>Date</th>
-                  {dailyStageCols.map(s => (
-                    <th key={s} style={{ padding: '6px 10px', textAlign: 'right', fontSize: 11, color: '#999', fontWeight: 500 }}>{s}</th>
-                  ))}
-                  <th style={{ padding: '6px 10px', textAlign: 'right', fontSize: 11, color: '#999', fontWeight: 600 }}>Total</th>
-                </tr>
-              </thead>
-              <tbody>
-                {!loading && dailyEmails.length === 0 && (
-                  <tr><td colSpan={dailyStageCols.length + 2} style={{ padding: '10px', color: '#aaa', fontSize: 12 }}>No emails sent in this period.</td></tr>
-                )}
-                {dailyEmails.map(d => (
-                  <tr key={d.date} style={{ borderBottom: '0.5px solid #f5f5f3' }}>
-                    <td style={{ padding: '6px 10px', color: '#555', whiteSpace: 'nowrap' }}>{new Date(d.date + 'T00:00:00').toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</td>
-                    {dailyStageCols.map(s => {
-                      const n = d.counts[s] || 0;
-                      const clickable = n > 0 && s.startsWith('Templated step');
-                      return (
-                        <td key={s} onClick={() => clickable && openTemplateDrillDown(s, d.date)}
-                          style={{ padding: '6px 10px', textAlign: 'right', color: STAGE_COLORS[s] || '#555', cursor: clickable ? 'pointer' : 'default', textDecoration: clickable ? 'underline' : 'none', textDecorationColor: '#d1d5db' }}>{n}</td>
-                      );
-                    })}
-                    <td style={{ padding: '6px 10px', textAlign: 'right', fontWeight: 700, color: '#2563eb' }}>{d.total}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      )}
-      {drillDown && (
-        <div onClick={() => setDrillDown(null)} style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.4)', zIndex: 1000, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-          <div onClick={e => e.stopPropagation()} style={{ background: '#fff', borderRadius: 10, padding: 20, width: 420, maxHeight: '70vh', overflowY: 'auto', boxShadow: '0 10px 40px rgba(0,0,0,0.2)' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
-              <div style={{ fontWeight: 700, fontSize: 14 }}>
-                {drillDown.mode === 'response' && drillDown.expandedOwnerId
-                  ? (drillDown.groups.find(g => g.ownerId === drillDown.expandedOwnerId)?.ownerName || 'Unassigned')
-                  : drillDown.title}
-              </div>
-              <span onClick={() => setDrillDown(null)} style={{ cursor: 'pointer', color: '#888', fontSize: 18, lineHeight: 1 }}>&times;</span>
-            </div>
-            {drillDown.mode === 'response' && drillDown.expandedOwnerId && (
-              <div onClick={() => setDrillDown({ ...drillDown, expandedOwnerId: null })} style={{ cursor: 'pointer', color: '#2563eb', fontSize: 12, fontWeight: 600, marginBottom: 10 }}>&larr; Back to all reps</div>
-            )}
-            {drillDown.loading ? (
-              <div style={{ color: '#888', fontSize: 13 }}>Loading...</div>
-            ) : drillDown.mode === 'template' ? (
-              drillDown.groups.length === 0 ? (
-                <div style={{ color: '#888', fontSize: 13 }}>No templated emails found.</div>
-              ) : (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                  {drillDown.groups.map(t => (
-                    <div key={t.templateId} style={{ padding: '8px 10px', borderRadius: 7, border: '1px solid #f0f0ee' }}>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 13, fontWeight: 600, color: '#222' }}>
-                        <span>{t.name}</span>
-                        <span style={{ color: '#2563eb' }}>{t.total}</span>
-                      </div>
-                      <div style={{ marginTop: 6, display: 'flex', flexDirection: 'column', gap: 4 }}>
-                        {t.owners.map(o => (
-                          <div key={o.ownerId} style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, color: '#555' }}>
-                            <span>{ownerNameById[o.ownerId] || (ownIds.length === 1 && o.ownerId === ownIds[0] ? 'You' : 'Unassigned')}</span>
-                            <span style={{ fontWeight: 700 }}>{o.count}</span>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )
-            ) : drillDown.mode === 'response' ? (
-              drillDown.groups.length === 0 ? (
-                <div style={{ color: '#888', fontSize: 13 }}>No responses found.</div>
-              ) : drillDown.expandedOwnerId ? (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                  {(drillDown.groups.find(g => g.ownerId === drillDown.expandedOwnerId)?.contacts || []).map(c => (
-                    <div key={c.id} onClick={() => { setDrillDown(null); navigate('/contacts/' + c.contact_id); }} style={{ display: 'block', padding: '8px 10px', borderRadius: 7, border: '1px solid #f0f0ee', cursor: 'pointer' }}>
-                      <div style={{ fontSize: 13, fontWeight: 600, color: '#222' }}>{[c.first_name, c.last_name].filter(Boolean).join(' ') || '(no name)'}</div>
-                      <div style={{ fontSize: 12, color: '#888' }}>{[c.title, c.company].filter(Boolean).join(' at ')}</div>
-                    </div>
-                  ))}
-                </div>
-              ) : (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                  {drillDown.groups.map(g => (
-                    <div key={g.ownerId} onClick={() => setDrillDown({ ...drillDown, expandedOwnerId: g.ownerId })} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '8px 10px', borderRadius: 7, border: '1px solid #f0f0ee', cursor: 'pointer' }}>
-                      <span style={{ fontSize: 13, color: '#222' }}>{g.ownerName}</span>
-                      <span style={{ fontSize: 13, fontWeight: 700, color: '#2563eb' }}>{g.contacts.length}</span>
-                    </div>
-                  ))}
-                </div>
-              )
-            ) : drillDown.contacts.length === 0 ? (
-              <div style={{ color: '#888', fontSize: 13 }}>No contacts found.</div>
-            ) : (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                {drillDown.total != null && drillDown.total > drillDown.contacts.length && (
-                  <div style={{ color: '#888', fontSize: 11.5 }}>Showing first {drillDown.contacts.length} of {drillDown.total}</div>
-                )}
-                {drillDown.contacts.map(c => (
-                  <div key={c.id} onClick={() => { setDrillDown(null); navigate('/contacts/' + c.id); }} style={{ display: 'block', padding: '8px 10px', borderRadius: 7, border: '1px solid #f0f0ee', cursor: 'pointer' }}>
-                    <div style={{ fontSize: 13, fontWeight: 600, color: '#222' }}>{[c.first_name, c.last_name].filter(Boolean).join(' ') || '(no name)'}</div>
-                    <div style={{ fontSize: 12, color: '#888' }}>{[c.title, c.company].filter(Boolean).join(' at ')}</div>
-                    {ownerNameById[c.owner_id] && (
-                      <div style={{ fontSize: 11, color: '#2563eb', fontWeight: 600, marginTop: 2 }}>Owner: {ownerNameById[c.owner_id]}</div>
-                    )}
-                  </div>
-                ))}
-              </div>
-            )}
-            {drillDown.mode !== 'template' && <div style={{ marginTop: 12, fontSize: 11, color: '#aaa' }}>This shows who is currently classified this way -- the platform doesn't store the actual reply text, only the classification a rep assigns.</div>}
-          </div>
-        </div>
-      )}
     </div>
+  );
+
+  const responsesJSX = (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+      {RESPONSE_ORDER.map(r => (
+        <div key={r} onClick={() => (responseCounts[r] || 0) > 0 && openDrillDown('response_type', r, RESPONSE_LABELS[r] + ' -- Responses by type')} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 12.5, cursor: (responseCounts[r] || 0) > 0 ? 'pointer' : 'default' }}>
+          <span style={{ color: '#555' }}>{RESPONSE_LABELS[r]}</span>
+          <span style={{ fontWeight: 700, color: RESPONSE_COLORS[r] }}>{responseCounts[r] || 0}</span>
+        </div>
+      ))}
+    </div>
+  );
+
+  const dailyJSX = (
+    <div style={{ overflowX: 'auto' }}>
+      <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12.5 }}>
+        <thead>
+          <tr style={{ borderBottom: '0.5px solid #f0f0ee' }}>
+            <th style={{ padding: '6px 10px', textAlign: 'left', fontSize: 11, color: '#999', fontWeight: 500 }}>Date</th>
+            {dailyStageCols.map(s => (
+              <th key={s} style={{ padding: '6px 10px', textAlign: 'right', fontSize: 11, color: '#999', fontWeight: 500 }}>{s}</th>
+            ))}
+            <th style={{ padding: '6px 10px', textAlign: 'right', fontSize: 11, color: '#999', fontWeight: 600 }}>Total</th>
+          </tr>
+        </thead>
+        <tbody>
+          {!loading && dailyEmails.length === 0 && (
+            <tr><td colSpan={dailyStageCols.length + 2} style={{ padding: '10px', color: '#aaa', fontSize: 12 }}>No emails sent in this period.</td></tr>
+          )}
+          {dailyEmails.map(d => (
+            <tr key={d.date} style={{ borderBottom: '0.5px solid #f5f5f3' }}>
+              <td style={{ padding: '6px 10px', color: '#555', whiteSpace: 'nowrap' }}>{new Date(d.date + 'T00:00:00').toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</td>
+              {dailyStageCols.map(s => {
+                const n = d.counts[s] || 0;
+                const clickable = n > 0 && s.startsWith('Templated step');
+                return (
+                  <td key={s} onClick={() => clickable && openTemplateDrillDown(s, d.date)}
+                    style={{ padding: '6px 10px', textAlign: 'right', color: STAGE_COLORS[s] || '#555', cursor: clickable ? 'pointer' : 'default', textDecoration: clickable ? 'underline' : 'none', textDecorationColor: '#d1d5db' }}>{n}</td>
+                );
+              })}
+              <td style={{ padding: '6px 10px', textAlign: 'right', fontWeight: 700, color: '#2563eb' }}>{d.total}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+
+  // ---- Drill-down modal (shared by every section) -------------------------
+
+  const drillModal = drillDown && (
+    <div onClick={() => setDrillDown(null)} style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.4)', zIndex: 1000, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+      <div onClick={e => e.stopPropagation()} style={{ background: '#fff', borderRadius: 10, padding: 20, width: 420, maxHeight: '70vh', overflowY: 'auto', boxShadow: '0 10px 40px rgba(0,0,0,0.2)' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+          <div style={{ fontWeight: 700, fontSize: 14 }}>
+            {drillDown.mode === 'response' && drillDown.expandedOwnerId
+              ? (drillDown.groups.find(g => g.ownerId === drillDown.expandedOwnerId)?.ownerName || 'Unassigned')
+              : drillDown.title}
+          </div>
+          <span onClick={() => setDrillDown(null)} style={{ cursor: 'pointer', color: '#888', fontSize: 18, lineHeight: 1 }}>&times;</span>
+        </div>
+        {drillDown.mode === 'response' && drillDown.expandedOwnerId && (
+          <div onClick={() => setDrillDown({ ...drillDown, expandedOwnerId: null })} style={{ cursor: 'pointer', color: '#2563eb', fontSize: 12, fontWeight: 600, marginBottom: 10 }}>&larr; Back to all reps</div>
+        )}
+        {drillDown.loading ? (
+          <div style={{ color: '#888', fontSize: 13 }}>Loading...</div>
+        ) : drillDown.mode === 'template' ? (
+          drillDown.groups.length === 0 ? (
+            <div style={{ color: '#888', fontSize: 13 }}>No templated emails found.</div>
+          ) : (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+              {drillDown.groups.map(t => (
+                <div key={t.templateId} style={{ padding: '8px 10px', borderRadius: 7, border: '1px solid #f0f0ee' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 13, fontWeight: 600, color: '#222' }}>
+                    <span>{t.name}</span>
+                    <span style={{ color: '#2563eb' }}>{t.total}</span>
+                  </div>
+                  <div style={{ marginTop: 6, display: 'flex', flexDirection: 'column', gap: 4 }}>
+                    {t.owners.map(o => (
+                      <div key={o.ownerId} style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, color: '#555' }}>
+                        <span>{ownerNameById[o.ownerId] || (ownIds.length === 1 && o.ownerId === ownIds[0] ? 'You' : 'Unassigned')}</span>
+                        <span style={{ fontWeight: 700 }}>{o.count}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )
+        ) : drillDown.mode === 'response' ? (
+          drillDown.groups.length === 0 ? (
+            <div style={{ color: '#888', fontSize: 13 }}>No responses found.</div>
+          ) : drillDown.expandedOwnerId ? (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+              {(drillDown.groups.find(g => g.ownerId === drillDown.expandedOwnerId)?.contacts || []).map(c => (
+                <div key={c.id} onClick={() => { setDrillDown(null); navigate('/contacts/' + c.contact_id); }} style={{ display: 'block', padding: '8px 10px', borderRadius: 7, border: '1px solid #f0f0ee', cursor: 'pointer' }}>
+                  <div style={{ fontSize: 13, fontWeight: 600, color: '#222' }}>{[c.first_name, c.last_name].filter(Boolean).join(' ') || '(no name)'}</div>
+                  <div style={{ fontSize: 12, color: '#888' }}>{[c.title, c.company].filter(Boolean).join(' at ')}</div>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+              {drillDown.groups.map(g => (
+                <div key={g.ownerId} onClick={() => setDrillDown({ ...drillDown, expandedOwnerId: g.ownerId })} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '8px 10px', borderRadius: 7, border: '1px solid #f0f0ee', cursor: 'pointer' }}>
+                  <span style={{ fontSize: 13, color: '#222' }}>{g.ownerName}</span>
+                  <span style={{ fontSize: 13, fontWeight: 700, color: '#2563eb' }}>{g.contacts.length}</span>
+                </div>
+              ))}
+            </div>
+          )
+        ) : drillDown.contacts.length === 0 ? (
+          <div style={{ color: '#888', fontSize: 13 }}>No contacts found.</div>
+        ) : (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+            {drillDown.total != null && drillDown.total > drillDown.contacts.length && (
+              <div style={{ color: '#888', fontSize: 11.5 }}>Showing first {drillDown.contacts.length} of {drillDown.total}</div>
+            )}
+            {drillDown.contacts.map(c => (
+              <div key={c.id} onClick={() => { setDrillDown(null); navigate('/contacts/' + c.id); }} style={{ display: 'block', padding: '8px 10px', borderRadius: 7, border: '1px solid #f0f0ee', cursor: 'pointer' }}>
+                <div style={{ fontSize: 13, fontWeight: 600, color: '#222' }}>{[c.first_name, c.last_name].filter(Boolean).join(' ') || '(no name)'}</div>
+                <div style={{ fontSize: 12, color: '#888' }}>{[c.title, c.company].filter(Boolean).join(' at ')}</div>
+                {ownerNameById[c.owner_id] && (
+                  <div style={{ fontSize: 11, color: '#2563eb', fontWeight: 600, marginTop: 2 }}>Owner: {ownerNameById[c.owner_id]}</div>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+        {drillDown.mode !== 'template' && <div style={{ marginTop: 12, fontSize: 11, color: '#aaa' }}>This shows who is currently classified this way -- the platform doesn't store the actual reply text, only the classification a rep assigns.</div>}
+      </div>
+    </div>
+  );
+
+  // ---- Layout -------------------------------------------------------------
+
+  let body;
+  if (section === 'filter') {
+    body = (
+      <div style={CARD}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+          <div style={{ fontSize: 13, fontWeight: 600, color: '#111' }}>Date range</div>
+          {controlsJSX}
+        </div>
+        {customRowJSX}
+      </div>
+    );
+  } else if (section === 'stats') {
+    body = (
+      <div style={CARD}>
+        <div style={{ fontSize: 13, fontWeight: 600, color: '#111', marginBottom: 14 }}>Email activity</div>
+        {statsJSX}
+      </div>
+    );
+  } else if (section === 'pipeline') {
+    body = (
+      <div style={CARD}>
+        <div style={SECTION_LABEL}>Pipeline by stage</div>
+        {pipelineJSX}
+      </div>
+    );
+  } else if (section === 'responses') {
+    body = (
+      <div style={CARD}>
+        <div style={SECTION_LABEL}>Responses by type</div>
+        {responsesJSX}
+      </div>
+    );
+  } else if (section === 'daily') {
+    body = (
+      <div style={CARD}>
+        <div style={SECTION_LABEL}>Emails sent by day</div>
+        {dailyJSX}
+      </div>
+    );
+  } else {
+    // 'all': the original single-card layout, used by the other dashboards.
+    const splitLayout = showActivity && showSummary;
+    body = (
+      <div style={CARD}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14, flexWrap: 'wrap', gap: 10 }}>
+          <div style={{ fontSize: 13, fontWeight: 600, color: '#111' }}>{showActivity ? 'Email activity' : 'Pipeline & responses'}</div>
+          {controlsJSX}
+        </div>
+        {customRowJSX && <div style={{ marginBottom: 14 }}>{customRowJSX}</div>}
+        {showActivity && statsJSX}
+        {showSummary && (
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 20, marginTop: splitLayout ? 16 : 0, paddingTop: splitLayout ? 16 : 0, borderTop: splitLayout ? '0.5px solid #f0f0ee' : 'none' }}>
+            <div>
+              <div style={SECTION_LABEL}>Pipeline by stage</div>
+              {pipelineJSX}
+            </div>
+            <div>
+              <div style={SECTION_LABEL}>Responses by type</div>
+              {responsesJSX}
+            </div>
+          </div>
+        )}
+        {showDaily && (
+          <div style={{ marginTop: 16, paddingTop: 16, borderTop: '0.5px solid #f0f0ee' }}>
+            <div style={SECTION_LABEL}>Emails sent by day</div>
+            {dailyJSX}
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  return (
+    <>
+      {body}
+      {drillModal}
+    </>
   );
 }
