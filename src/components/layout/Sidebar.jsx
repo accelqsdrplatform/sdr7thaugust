@@ -69,6 +69,7 @@ const navByRole = {
     { to: '/reports', icon: '📄', label: 'Reports' },
     { to: '/analytics', icon: '📈', label: 'Analytics' },
     { to: '/leaderboard', icon: '🏆', label: 'Leaderboard' },
+    { to: '/owner-leaderboard', icon: '🏅', label: 'Owner leaderboard' },
     { to: '/templates', icon: '🧩', label: 'Templates' },
         { to: '/mailboxes', icon: '📬', label: 'Mailboxes' },
 { to: '/settings', icon: '⚙️', label: 'Settings' },
