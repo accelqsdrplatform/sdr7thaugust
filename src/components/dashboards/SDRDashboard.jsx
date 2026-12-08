@@ -14,6 +14,9 @@ function MetricCard({ label, value, sub, subColor, accent }) {
   );
 }
 
+// SDR dashboard: same layout as the owner (Org overview) dashboard -- one
+// Email activity panel with the My view / Team view toggle, then the KPI
+// page. Owner leaderboard now lives on its own page in the menu.
 export default function SDRDashboard() {
   const { user, profile } = useAuth();
   const [contacts, setContacts] = useState([]);
@@ -57,14 +60,12 @@ export default function SDRDashboard() {
           sub={`${pct(responded, contacted)} of contacted`} subColor="#059669" />
       </div>
 
-      {/* Email activity */}
-      <EmailMetricsPanel ownIds={[user.id]} showSummary={false} showDaily={false} />
+      {/* Email activity: stats, pipeline & responses, emails sent by day.
+          My view / Team view toggle is kept (shows when the user has a team). */}
+      <EmailMetricsPanel ownIds={[user.id]} showToggle defaultView="my" teamMembers={[]} />
 
       {/* KPI page embedded in the dashboard */}
       <KPI />
-
-      {/* Pipeline by stage and responses by type */}
-      <EmailMetricsPanel ownIds={[user.id]} showActivity={false} showDaily />
     </div>
   );
 }
