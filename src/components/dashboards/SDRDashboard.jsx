@@ -49,7 +49,8 @@ export default function SDRDashboard() {
   const total = contacts.length;
   const bounced = contacts.filter(c => c.bounced).length;
   const contacted = contacts.filter(c => c.last_contacted).length;
-  const untouched = total - contacted;
+  // Untouched: never emailed and not bounced (bounced contacts are excluded).
+  const untouched = contacts.filter(c => !c.bounced && !c.last_contacted).length;
   const responded = contacts.filter(c => c.response_type && !c.bounced).length;
   const pct = (n, d) => (d ? `${(n / d * 100).toFixed(0)}%` : '—');
 
@@ -87,7 +88,7 @@ export default function SDRDashboard() {
 
       {/* KPI, driven by the same date filter */}
       <div style={{ marginBottom: 16 }}>
-        <KPI externalRange={kpiRange} />
+        <KPI externalRange={kpiRange} externalView="my" />
       </div>
 
       <EmailMetricsPanel {...panelProps} section="pipeline" />

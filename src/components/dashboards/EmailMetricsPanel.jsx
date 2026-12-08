@@ -228,12 +228,17 @@ export default function EmailMetricsPanel({ ownIds, teamMembers, showToggle, def
   const setCustomTo = controlled ? controlled.setCustomTo : setCustomToLocal;
   const showCustom = controlled ? controlled.showCustom : showCustomLocal;
   const setShowCustom = controlled ? controlled.setShowCustom : setShowCustomLocal;
-  const [viewMode, setViewMode] = useState(defaultView || 'my');
+  // My view / Team view and member picker can be shared across sections too.
+  const [viewModeLocal, setViewModeLocal] = useState(defaultView || 'my');
+  const [selectedMemberIdLocal, setSelectedMemberIdLocal] = useState('');
+  const viewMode = controlled && controlled.viewMode !== undefined ? controlled.viewMode : viewModeLocal;
+  const setViewMode = controlled && controlled.setViewMode ? controlled.setViewMode : setViewModeLocal;
+  const selectedMemberId = controlled && controlled.selectedMemberId !== undefined ? controlled.selectedMemberId : selectedMemberIdLocal;
+  const setSelectedMemberId = controlled && controlled.setSelectedMemberId ? controlled.setSelectedMemberId : setSelectedMemberIdLocal;
   const [stats, setStats] = useState(null);
   const [loading, setLoading] = useState(true);
   const [pipelineCounts, setPipelineCounts] = useState({});
   const [responseCounts, setResponseCounts] = useState({});
-  const [selectedMemberId, setSelectedMemberId] = useState('');
   const [dailyEmails, setDailyEmails] = useState([]);
   const [dailyStageCols, setDailyStageCols] = useState([]);
   const navigate = useNavigate();
@@ -586,8 +591,10 @@ export default function EmailMetricsPanel({ ownIds, teamMembers, showToggle, def
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
           <div style={{ fontSize: 13, fontWeight: 600, color: '#111' }}>Date range</div>
           <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+            {toggleJSX}
+            {memberJSX}
             {leadingControls}
-            {controlsJSX}
+            {pillsJSX}
           </div>
         </div>
         {customRowJSX}
