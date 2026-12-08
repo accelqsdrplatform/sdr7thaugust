@@ -156,7 +156,8 @@ export default function DashboardAnalytics() {
   const [view, setView] = useState('team');   // sub-admins: 'my' or 'team'
   const [memberId, setMemberId] = useState(''); // sub-admins: one reporter in Team view
   // Whose data the page shows: admin = all / chosen owner; sub-admin = my contacts or reporters; owner = mine
-  const effOwner = isAdmin ? (ownerId || null) : (isSubAdmin ? (view === 'my' ? viewerId : (memberId || null)) : viewerId);
+  // Admin: My view = own contacts; Team view = all SDRs, or the one picked in the SDR dropdown.
+  const effOwner = isAdmin ? (view === 'my' ? viewerId : (ownerId || null)) : (isSubAdmin ? (view === 'my' ? viewerId : (memberId || null)) : viewerId);
   const [search, setSearch] = useState('');
   const [owners, setOwners] = useState([]);
   const [profileNames, setProfileNames] = useState({});
@@ -271,13 +272,14 @@ export default function DashboardAnalytics() {
 
   const inScope = useMemo(() => (contacts || []).filter(c =>
     (isAdmin
-      ? (!ownerId || c.owner_id === ownerId)
+      ? (view === 'my' ? c.owner_id === user?.id : (!ownerId || c.owner_id === ownerId))
       : (isSubAdmin && view === 'team'
           ? (memberId ? c.owner_id === memberId : c.owner_id !== user?.id)
           : c.owner_id === user?.id)) &&
     (!regionFilter || regionOf(c) === regionFilter) &&
     (tierFilter === 'ALL' || c.accounts?.tier === tierFilter)
   ), [contacts, isAdmin, isSubAdmin, view, memberId, user?.id, ownerId, regionFilter, tierFilter]);
+
 
   const regionOptions = useMemo(() => [...new Set((contacts || []).map(regionOf))].sort(), [contacts]);
   const ownerName = id => profileNames[id] || owners.find(o => o.id === id)?.name || (id === user?.id ? (profile?.full_name || 'Me') : 'Owner');
@@ -524,8 +526,9 @@ export default function DashboardAnalytics() {
     <div style={{ padding: '24px 28px', maxWidth: 1400 }}>
       <div style={{ fontSize: 22, fontWeight: 700, color: '#111' }}>Dashboard</div>
       <div style={{ fontSize: 13, color: '#888', marginBottom: 18 }}>
-        {isAdmin
+        {isAdmin && view === 'team'
           ? `${!ownerId ? 'All SDRs' : ownerName(ownerId)} · All regions`
+          : isAdmin ? `${profile?.full_name || 'Your'} · Your contacts`
           : `${profile?.full_name || 'Your'} · Your contacts`} · {fmtRange}
       </div>
 
@@ -542,10 +545,10 @@ export default function DashboardAnalytics() {
 
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center', marginBottom: 16 }}>
         {TABS.map(t => <button key={t.key} onClick={() => setTab(t.key)} style={segBtn(tab === t.key)}>{t.label}</button>)}
-        {isSubAdmin && (
-          <div style={{ display: 'flex', gap: 4, background: '#f5f5f3', borderRadius: 8, padding: 3, marginLeft: 12 }}>
+        {(isAdmin || isSubAdmin) && (
+          <div style={{ display: 'flex', gap: 4, background: '#f5f5f3', borderRadius: 8, padding: 3, marginLeft: 'auto' }}>
             {[['my', 'My view'], ['team', 'Team view']].map(([k, l]) => (
-              <button key={k} onClick={() => { setView(k); if (k === 'my') setMemberId(''); }}
+              <button key={k} onClick={() => { setView(k); if (k === 'my') { setMemberId(''); setOwnerId(''); } }}
                 style={{ padding: '5px 12px', borderRadius: 6, border: 'none', fontSize: 12, fontWeight: 500, cursor: 'pointer',
                   background: view === k ? '#fff' : 'transparent', color: view === k ? '#111' : '#888',
                   boxShadow: view === k ? '0 1px 2px rgba(0,0,0,0.08)' : 'none' }}>{l}</button>
@@ -560,7 +563,7 @@ export default function DashboardAnalytics() {
             ))}
           </select>
         )}
-        <select value={tierFilter} onChange={e => setTierFilter(e.target.value)} style={{ ...inputStyle, marginLeft: 'auto' }}>
+        <select value={tierFilter} onChange={e => setTierFilter(e.target.value)} style={inputStyle}>
           <option value="ALL">All tiers</option>
           <option value="P1">P1</option>
           <option value="P2">P2</option>
