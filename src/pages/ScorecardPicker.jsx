@@ -1,7 +1,7 @@
 import { useState, useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
-import { useAuth } from '../context/AuthContext';
+import { useAuth } from '../context/AuthContext'; import { useTeamScope } from '../context/TeamScopeContext';
 
 async function callFn(body) {
   const { data, error } = await supabase.functions.invoke('admin-users', { body });
@@ -14,7 +14,7 @@ const ROLE_LABELS = { owner: 'Owner', 'sub-admin': 'Sub-admin', admin: 'Admin' }
 
 export default function ScorecardPicker() {
   const navigate = useNavigate();
-  const { viewingAs } = useAuth();
+  const { viewingAs } = useAuth(); const { teamScope } = useTeamScope(); const [teamIds, setTeamIds] = useState(null);
   const [users, setUsers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -23,7 +23,7 @@ export default function ScorecardPicker() {
   // Respect an admin's "View as" preview — otherwise this always lists
   // everyone (the real admin's own full view) even while previewing a
   // sub-admin, instead of that sub-admin's own scoped team.
-  const viewAsParam = viewingAs?.id ? { view_as: viewingAs.id } : {};
+  const viewAsParam = viewingAs?.id ? { view_as: viewingAs.id } : {}; useEffect(() => { if (!teamScope) { setTeamIds(null); return; } supabase.from('org_hierarchy').select('user_id').eq('team_id', teamScope).then(({ data }) => setTeamIds(new Set((data || []).map(r => r.user_id)))); }, [teamScope]);
 
   useEffect(() => {
     setLoading(true);
@@ -35,10 +35,10 @@ export default function ScorecardPicker() {
   const filtered = useMemo(() => {
     const s = search.trim().toLowerCase();
     return (users || [])
-      .filter(u => u.has_profile)
+      .filter(u => u.has_profile).filter(u => !teamScope || (teamIds && teamIds.has(u.id)))
       .filter(u => !s || (u.full_name || '').toLowerCase().includes(s) || (u.email || '').toLowerCase().includes(s))
       .sort((a, b) => (a.full_name || a.email || '').localeCompare(b.full_name || b.email || ''));
-  }, [users, search]);
+  }, [users, search, teamScope, teamIds]);
 
   return (
     <div style={{ padding: '24px 32px', maxWidth: 720 }}>
