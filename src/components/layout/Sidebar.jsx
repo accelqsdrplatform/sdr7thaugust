@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { NavLink, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { signOut } from '../../lib/auth';
+import { TEAM_CODE, MAIN_APP_URL } from '../../lib/team';
 
 // Nav sets re-keyed onto the current org_hierarchy roles (owner/sub-admin/admin).
 // A sub-admin's set depends on their computed tier: 'team' (manages other
@@ -101,8 +102,9 @@ export default function Sidebar() {
     });
   };
 
-  // Sign-out: one click. Disable the button while the request runs, then go
-  // straight to /login so the app doesn't bounce through /portfolio first.
+  // Sign-out: one click. Disable the button while the request runs. On a team
+  // app, also sign out of the main site (separate session) via its /logout
+  // page; otherwise go straight to /login.
   const navigate = useNavigate();
   const [signingOut, setSigningOut] = useState(false);
   async function handleSignOut() {
@@ -111,7 +113,11 @@ export default function Sidebar() {
     try {
       await signOut();
     } finally {
-      navigate('/login', { replace: true });
+      if (TEAM_CODE && MAIN_APP_URL) {
+        window.location.replace(`${MAIN_APP_URL}/logout`);
+      } else {
+        navigate('/login', { replace: true });
+      }
     }
   }
 
