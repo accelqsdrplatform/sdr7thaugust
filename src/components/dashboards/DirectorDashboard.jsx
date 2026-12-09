@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { supabase } from '../../lib/supabase';
-import { useAuth } from '../../context/AuthContext';
+import { useAuth } from '../../context/AuthContext'; import { useTeamScope } from '../../context/TeamScopeContext';
 import EmailMetricsPanel, { computeRange } from './EmailMetricsPanel';
 import KPI from '../../pages/KPI';
 
@@ -15,7 +15,7 @@ import KPI from '../../pages/KPI';
 //   8. Live org activity
 // The owner leaderboard lives on its own page in the menu.
 export default function DirectorDashboard() {
-  const { user, profile } = useAuth();
+  const { user, profile } = useAuth(); const { teamScope } = useTeamScope();
   const [stats, setStats] = useState({ total: 0, contacted: 0, replies: 0, meetings: 0, won: 0, bounced: 0 });
   const [activity, setActivity] = useState([]);
   const [teamMembers, setTeamMembers] = useState([]);
@@ -33,13 +33,13 @@ export default function DirectorDashboard() {
 
   useEffect(() => {
     async function load() {
-      let tierAccountIds = null; if (tierFilter && tierFilter !== 'ALL') { const { data: tierAccRows } = await supabase.from('accounts').select('id').eq('tier', tierFilter); tierAccountIds = (tierAccRows||[]).map(a=>a.id); }
+      let tierAccountIds = null; if (tierFilter && tierFilter !== 'ALL') { let tq = supabase.from('accounts').select('id').eq('tier', tierFilter); if (teamScope) tq = tq.eq('team_id', teamScope); const { data: tierAccRows } = await tq; tierAccountIds = (tierAccRows||[]).map(a=>a.id); }
       // Org-wide counts use Postgres head-counts instead of pulling every
       // contact row into the browser -- at 10 lakh+ contacts, downloading
       // and filtering the whole table client-side would be slow and
       // memory-heavy on every dashboard load.
       async function countContacts(build) {
-        let bq = build(supabase.from('contacts').select('*', { count: 'exact', head: true })); if (tierAccountIds) bq = bq.in('account_id', tierAccountIds.length ? tierAccountIds : ['00000000-0000-0000-0000-000000000000']); const { count } = await bq;
+        let bq = build(supabase.from('contacts').select('*', { count: 'exact', head: true })); if (teamScope) bq = bq.eq('team_id', teamScope); if (tierAccountIds) bq = bq.in('account_id', tierAccountIds.length ? tierAccountIds : ['00000000-0000-0000-0000-000000000000']); const { count } = await bq;
         return count || 0;
       }
 
@@ -66,11 +66,11 @@ export default function DirectorDashboard() {
 
       // Team view picker (Email activity panel): everyone, not just owners --
       // sub-admins also own and work contacts.
-      const everyone = allHierarchy || [];
+      const everyone = (allHierarchy || []).filter(s => !teamScope || s.team_id === teamScope);
       setTeamMembers(everyone.map(s => ({ id: s.user_id, name: s.full_name })));
     }
     load();
-  }, [tierFilter]);
+  }, [tierFilter, teamScope]);
 
   const replyRate = stats.total ? Math.round((stats.replies / stats.total) * 100) : 0;
   const kpiRange = useMemo(() => computeRange(range, customFrom, customTo), [range, customFrom, customTo]);
