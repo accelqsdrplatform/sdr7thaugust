@@ -86,8 +86,12 @@ function ProtectedRoute({ children }) {
   // MFA is mandatory for every user. No verified TOTP factor yet — force
   // enrollment. A verified factor exists but this session hasn't passed the
   // challenge yet — force verification. Only then can the app shell render.
-  if (!mfaEnrolled) return <Navigate to="/mfa-setup" replace />;
-  if (!mfaVerified) return <Navigate to="/mfa-challenge" replace />;
+  // Staging only (VITE_APP_ENV=staging): skip the MFA gate so test users can log in.
+  // Production builds leave VITE_APP_ENV unset, so MFA stays mandatory there.
+  if (import.meta.env.VITE_APP_ENV !== 'staging') {
+    if (!mfaEnrolled) return <Navigate to="/mfa-setup" replace />;
+    if (!mfaVerified) return <Navigate to="/mfa-challenge" replace />;
+  }
   return children;
 }
 
