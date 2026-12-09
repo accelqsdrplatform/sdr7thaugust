@@ -195,7 +195,7 @@ function FilterPill({ label, active, onClick }) {
 
 export default function Accounts() {
   const { user, profile } = useAuth();
-  const canViewAll = profile?.role === 'admin';
+  const canViewAll = profile?.role === 'admin';   const { teamScope } = useTeamScope();   const { teamScope } = useTeamScope();   const { teamScope } = useTeamScope();   const { teamScope } = useTeamScope();   const { teamScope } = useTeamScope();
   const [viewAll, setViewAll] = useState(false); const [tierFilter, setTierFilter] = useState('P1');
   const navigate = useNavigate();
   const location = useLocation();
@@ -288,7 +288,7 @@ export default function Accounts() {
     // accounts_with_stats view, which precomputes score/contact_count/signal flags
     // so we never pull the whole accounts or contacts table into the browser.
     let q = supabase.from('accounts_with_stats').select('*', { count: 'exact' });
-    if (accountIdsScope) q = q.in('id', accountIdsScope); if (tierFilter && tierFilter !== 'ALL') q = q.eq('tier', tierFilter);
+    if (accountIdsScope) q = q.in('id', accountIdsScope); if (tierFilter && tierFilter !== 'ALL') q = q.eq('tier', tierFilter); if (teamScope) q = q.eq('team_id', teamScope); if (teamScope) q = q.eq('team_id', teamScope); if (teamScope) q = q.eq('team_id', teamScope); if (teamScope) q = q.eq('team_id', teamScope);
     if (startedAccountIds && startedAccountIds.length > 0) q = q.not('id', 'in', '(' + startedAccountIds.join(',') + ')');
 
     // List filter: narrow to accounts that have at least one contact in the
@@ -356,7 +356,7 @@ export default function Accounts() {
       const candIds = candAccs.map(a => a.id);
       const candContactsByAcct = {};
       if (candIds.length > 0) {
-        let cQuery = supabase.from('contacts').select('id, status, next_followup, account_id').in('account_id', candIds);
+        let cQuery = supabase.from('contacts').select('id, status, next_followup, account_id').in('account_id', candIds); if (teamScope) cQuery = cQuery.eq('team_id', teamScope); if (teamScope) cQuery = cQuery.eq('team_id', teamScope); if (teamScope) cQuery = cQuery.eq('team_id', teamScope); if (teamScope) cQuery = cQuery.eq('team_id', teamScope); if (teamScope) cQuery = cQuery.eq('team_id', teamScope);
         if (!viewAll || !canViewAll) cQuery = cQuery.eq('owner_id', user.id);
         const { data: candContacts } = await cQuery;
         (candContacts || []).forEach(c => {
@@ -393,7 +393,7 @@ export default function Accounts() {
     // (used for badges, reply counts, and the detail panel).
     const pageIds = accs.map(a => a.id);
     if (pageIds.length > 0) {
-      let contactQuery = supabase.from('contacts').select('*').in('account_id', pageIds);
+      let contactQuery = supabase.from('contacts').select('*').in('account_id', pageIds); if (teamScope) contactQuery = contactQuery.eq('team_id', teamScope); if (teamScope) contactQuery = contactQuery.eq('team_id', teamScope); if (teamScope) contactQuery = contactQuery.eq('team_id', teamScope); if (teamScope) contactQuery = contactQuery.eq('team_id', teamScope); if (teamScope) contactQuery = contactQuery.eq('team_id', teamScope); if (teamScope) contactQuery = contactQuery.eq('team_id', teamScope);
       if (!viewAll || !canViewAll) contactQuery = contactQuery.eq('owner_id', user.id);
       const { data: pageContacts } = await contactQuery;
       const byAcct = {};
@@ -405,7 +405,7 @@ export default function Accounts() {
       setContactsByAccount({});
     }
     setLoading(false);
-  }, [user.id, canViewAll, viewAll, tierFilter, filterBy, search, sortBy, page, acctIndustryFilter, acctHeadcountFilter, acctLastTouchedFrom, acctLastTouchedTo, acctNeverTouched, acctFreshCountFilter, acctFreshPctFilter, acctHqFilter, acctStateFilter, acctListFilter, acctNoStartDate]);
+  }, [teamScope, user.id, canViewAll, viewAll, tierFilter, filterBy, search, sortBy, page, acctIndustryFilter, acctHeadcountFilter, acctLastTouchedFrom, acctLastTouchedTo, acctNeverTouched, acctFreshCountFilter, acctFreshPctFilter, acctHqFilter, acctStateFilter, acctListFilter, acctNoStartDate]);
 
     // Lightweight refresh used by the account detail panel: re-fetches contact
   // rows for the accounts already on screen (updates counts/badges/score), but
@@ -416,7 +416,7 @@ export default function Accounts() {
   const refreshPageContacts = useCallback(async () => {
     const pageIds = accounts.map(a => a.id);
     if (pageIds.length === 0) return;
-    let contactQuery = supabase.from('contacts').select('*').in('account_id', pageIds);
+    let contactQuery = supabase.from('contacts').select('*').in('account_id', pageIds); if (teamScope) contactQuery = contactQuery.eq('team_id', teamScope); if (teamScope) contactQuery = contactQuery.eq('team_id', teamScope); if (teamScope) contactQuery = contactQuery.eq('team_id', teamScope); if (teamScope) contactQuery = contactQuery.eq('team_id', teamScope); if (teamScope) contactQuery = contactQuery.eq('team_id', teamScope); if (teamScope) contactQuery = contactQuery.eq('team_id', teamScope);
     if (!viewAll || !canViewAll) contactQuery = contactQuery.eq('owner_id', user.id);
     const { data: pageContacts } = await contactQuery;
     const byAcct = {};
@@ -424,7 +424,7 @@ export default function Accounts() {
       if (c.account_id) { if (!byAcct[c.account_id]) byAcct[c.account_id] = []; byAcct[c.account_id].push(c); }
     });
     setContactsByAccount(byAcct);
-  }, [accounts, viewAll, canViewAll, user.id]);
+  }, [accounts, viewAll, canViewAll, user.id, teamScope]);
 
   // When a contact is started (first-time outreach) on an account that's
   // currently shown under the "No Follow-up Added On" filter for *today*,
@@ -448,7 +448,7 @@ export default function Accounts() {
   }, []);
 
   useEffect(() => { fetchAll(); }, [fetchAll]);
-  useEffect(() => { setPage(1); }, [filterBy, tierFilter, search, sortBy, acctIndustryFilter, acctHeadcountFilter, acctLastTouchedFrom, acctLastTouchedTo, acctNeverTouched, acctFreshCountFilter, acctFreshPctFilter, acctHqFilter, acctStateFilter, acctListFilter, acctNoStartDate]);
+  useEffect(() => { setPage(1); }, [teamScope, filterBy, tierFilter, search, sortBy, acctIndustryFilter, acctHeadcountFilter, acctLastTouchedFrom, acctLastTouchedTo, acctNeverTouched, acctFreshCountFilter, acctFreshPctFilter, acctHqFilter, acctStateFilter, acctListFilter, acctNoStartDate]);
 
   // Accounts-by-size rollup for the right-panel summary. Mirrors fetchAll's
   // scoping/filters so it reflects the same book, but deliberately omits the
@@ -476,7 +476,7 @@ export default function Accounts() {
 
     function baseQuery() {
       let q = supabase.from('accounts_with_stats').select('*', { count: 'exact', head: true });
-      if (accountIdsScope) q = q.in('id', accountIdsScope); if (tierFilter && tierFilter !== 'ALL') q = q.eq('tier', tierFilter);
+      if (accountIdsScope) q = q.in('id', accountIdsScope); if (tierFilter && tierFilter !== 'ALL') q = q.eq('tier', tierFilter); if (teamScope) q = q.eq('team_id', teamScope); if (teamScope) q = q.eq('team_id', teamScope); if (teamScope) q = q.eq('team_id', teamScope); if (teamScope) q = q.eq('team_id', teamScope);
       if (acctListFilter) q = q.in('id', sizeBandListAccountIds.length ? sizeBandListAccountIds : ['00000000-0000-0000-0000-000000000000']);
       if (filterBy === 'legacy') q = q.eq('has_legacy_tool', true);
       if (filterBy === 'hiring') q = q.eq('is_hiring_qa', true);
@@ -514,7 +514,7 @@ export default function Accounts() {
         .concat([{ key: 'unparsed', label: 'Unparsed / unknown', count: unparsedResult.count || 0 }])
     );
     setSizeBandLoading(false);
-  }, [user.id, canViewAll, viewAll, tierFilter, filterBy, acctIndustryFilter, acctNeverTouched, acctLastTouchedFrom, acctLastTouchedTo, acctFreshCountFilter, search, acctHqFilter, acctStateFilter, acctListFilter]);
+  }, [teamScope, user.id, canViewAll, viewAll, tierFilter, filterBy, acctIndustryFilter, acctNeverTouched, acctLastTouchedFrom, acctLastTouchedTo, acctFreshCountFilter, search, acctHqFilter, acctStateFilter, acctListFilter]);
 
   useEffect(() => { fetchSizeBands(); }, [fetchSizeBands]);
 
@@ -1119,7 +1119,7 @@ export default function Accounts() {
 /* ─────────────────────────────────────────────────────────── */
 function AccountDetail({ account, contacts, onUpdate, onContactStarted, navigate, onDeleted }) {
   const { user, profile } = useAuth();
-  const canViewAll = profile?.role === 'admin';
+  const canViewAll = profile?.role === 'admin';   const { teamScope } = useTeamScope();   const { teamScope } = useTeamScope();   const { teamScope } = useTeamScope();   const { teamScope } = useTeamScope();   const { teamScope } = useTeamScope();
   const [data, setData] = useState(account);
   const [qualifying, setQualifying] = useState(null);
   const [myMailboxes, setMyMailboxes] = useState([]);
