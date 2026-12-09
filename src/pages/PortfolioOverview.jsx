@@ -6,8 +6,8 @@ import { US_STATES, COUNTRIES, WEATHER_CODES, canonicalTerritoryName } from '../
 
 // Region news is proxied through the region-news edge function on the staging
 // Supabase project, because Google News RSS has no CORS headers for browsers.
-const REGION_NEWS_URL = 'https://mvqtfkckffnvazzicrqx.supabase.co/functions/v1/region-news';
-const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im12cXRma2NrZmZudmF6emljcnF4Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQ0OTQ4NjIsImV4cCI6MjExMDA3MDg2Mn0.O9oLhHll6nYIH4j91BNCOABCGfqc2lBpMvlaYO3GFsU';
+const REGION_NEWS_URL = 'https://tamgtdkuhmnozzkutxlu.supabase.co/functions/v1/region-news';
+const SUPABASE_ANON_KEY = 'sb_publishable_ZHvOg2GY7fLImvC_9sl2Hw_XaUkdh2e';
 
 function NewsPanel({ territoryName }) {
   const [items, setItems] = useState(null);
