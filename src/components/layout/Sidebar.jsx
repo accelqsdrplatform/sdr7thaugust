@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { NavLink } from 'react-router-dom';
+import { NavLink, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { signOut } from '../../lib/auth';
 
@@ -100,6 +100,21 @@ export default function Sidebar() {
       return next;
     });
   };
+
+  // Sign-out: one click. Disable the button while the request runs, then go
+  // straight to /login so the app doesn't bounce through /portfolio first.
+  const navigate = useNavigate();
+  const [signingOut, setSigningOut] = useState(false);
+  async function handleSignOut() {
+    if (signingOut) return;
+    setSigningOut(true);
+    try {
+      await signOut();
+    } finally {
+      navigate('/login', { replace: true });
+    }
+  }
+
   const { profile, user } = useAuth();
   const displayName = profile?.full_name || user?.email?.split('@')[0] || '—';
   const role = profile?.role || 'owner';
@@ -175,10 +190,12 @@ export default function Sidebar() {
       {/* Sign out */}
       <div style={{ padding: '12px 8px', borderTop: '0.5px solid #e8e8e4' }}>
         <button
-          onClick={signOut} title={collapsed ? 'Sign out' : undefined}
-          style={{ width: '100%', display: 'flex', alignItems: 'center', justifyContent: collapsed ? 'center' : 'flex-start', gap: 10, padding: '8px 12px', borderRadius: 8, border: 'none', background: 'transparent', color: '#888', fontSize: 13, cursor: 'pointer' }}
+          onClick={handleSignOut}
+          disabled={signingOut}
+          title={collapsed ? 'Sign out' : undefined}
+          style={{ width: '100%', display: 'flex', alignItems: 'center', justifyContent: collapsed ? 'center' : 'flex-start', gap: 10, padding: '8px 12px', borderRadius: 8, border: 'none', background: 'transparent', color: '#888', fontSize: 13, cursor: signingOut ? 'default' : 'pointer', opacity: signingOut ? 0.6 : 1 }}
         >
-          <span>↩</span> {!collapsed && 'Sign out'}
+          <span>↩</span> {!collapsed && (signingOut ? 'Signing out…' : 'Sign out')}
         </button>
       </div>
     </div>
