@@ -117,6 +117,20 @@ function LoginRoute({ children }) {
   return <PublicRoute>{children}</PublicRoute>;
 }
 
+// Main build: sign out of the main site, then show the login form. A full
+// page load (not a client-side navigate) so no stale session state is left.
+// Team apps send users here after they sign out of their own app, because
+// the main site keeps its own session.
+function LogoutRoute() {
+  useEffect(() => {
+    (async () => {
+      try { await supabase.auth.signOut(); } catch {}
+      window.location.replace('/login');
+    })();
+  }, []);
+  return <FullLoader />;
+}
+
 function ProtectedRoute({ children }) {
   const { user, profile, loading, aalLoading, mfaEnrolled, mfaVerified } = useAuth();
   if (loading || aalLoading) return <FullLoader />;
@@ -168,6 +182,7 @@ export default function App() {
         <Suspense fallback={<PageLoader />}>
           <Routes>
             <Route path="/login" element={<LoginRoute><Login /></LoginRoute>} />
+            <Route path="/logout" element={<LogoutRoute />} />
             <Route path="/auth/handoff" element={<AuthHandoff />} />
             <Route path="/signup" element={<PublicRoute><Signup /></PublicRoute>} />
             <Route path="/forgot-password" element={<PublicRoute><ForgotPassword /></PublicRoute>} />
