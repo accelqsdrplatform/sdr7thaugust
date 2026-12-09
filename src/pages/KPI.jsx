@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { supabase } from '../lib/supabase';
-import { useAuth } from '../context/AuthContext';
+import { useAuth } from '../context/AuthContext'; import { useTeamScope } from '../context/TeamScopeContext';
 
 // KPI page. Counts come from the kpi_summary database functions, which apply
 // the date range and the owner scope.
@@ -101,7 +101,7 @@ function TrendBadge({ cur, prev }) {
 // externalView / onViewChange: when a dashboard's shared filter bar owns My view / Team view,
 // KPI follows it and hides its own toggle.
 export default function KPI({ externalRange = null, externalView, onViewChange } = {}) {
-  const { user, profile } = useAuth();
+  const { user, profile } = useAuth(); const { teamScope } = useTeamScope();
   const isAdmin = profile?.role === 'admin';
   const [period, setPeriod] = useState('week');
   const [customFrom, setCustomFrom] = useState(isoDate(new Date()));
@@ -130,7 +130,7 @@ export default function KPI({ externalRange = null, externalView, onViewChange }
     setError('');
     // Team view for everyone except an admin who picked one SDR; My view is the user's own numbers.
     const teamAll = view === 'team' && !(isAdmin && ownerId);
-    const call = (s, e) => teamAll
+    const call = (s, e) => (teamScope && isAdmin) ? supabase.rpc('kpi_summary_for_team', { p_start: s.toISOString(), p_end: e.toISOString(), p_team: teamScope }) : teamAll
       ? supabase.rpc('kpi_summary_team', { p_start: s.toISOString(), p_end: e.toISOString() })
       : supabase.rpc('kpi_summary', {
           p_start: s.toISOString(),
@@ -143,7 +143,7 @@ export default function KPI({ externalRange = null, externalView, onViewChange }
       setRows(cur.data || []);
       setPrevRows(prev.data || []);
     });
-  }, [user?.id, isAdmin, view, ownerId, start, end, prevStart, prevEnd]);
+  }, [user?.id, isAdmin, view, ownerId, start, end, prevStart, prevEnd, teamScope]);
 
   const byGroup = name => (rows || []).find(r => r.group_name === name) || {};
   const prevByGroup = name => (prevRows || []).find(r => r.group_name === name) || {};
