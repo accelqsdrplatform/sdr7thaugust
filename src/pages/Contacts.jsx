@@ -38,7 +38,7 @@ function contactName(c) {
 export default function Contacts() {
   const { user, profile } = useAuth();
   const navigate = useNavigate();
-  const canViewAll = profile?.role === 'admin'; const { teamScope } = useTeamScope(); const { teamScope } = useTeamScope(); const { teamScope } = useTeamScope();
+  const canViewAll = profile?.role === 'admin'; const { teamScope } = useTeamScope();
   const [viewAll, setViewAll] = useState(false);
   const [contacts, setContacts] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -268,7 +268,7 @@ export default function Contacts() {
     }
     const make = () => {
       let q = supabase.from('contacts').select(selectStr, opts);
-      if (teamScope) q = q.eq('team_id', teamScope); else if (teamScope) q = q.eq('team_id', teamScope); else if (!viewAll || !canViewAll) q = q.eq('owner_id', user.id);
+      if (teamScope) q = q.eq('team_id', teamScope); else if (!viewAll || !canViewAll) q = q.eq('owner_id', user.id);
       if (acctRes.active) q = q.in('account_id', acctRes.ids);
       if (listRes.active) q = q.in('id', listRes.ids);
       q = applySimpleFilters(q);
