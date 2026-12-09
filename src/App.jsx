@@ -134,7 +134,16 @@ function LogoutRoute() {
 function ProtectedRoute({ children }) {
   const { user, profile, loading, aalLoading, mfaEnrolled, mfaVerified } = useAuth();
   if (loading || aalLoading) return <FullLoader />;
-  if (!user) return <Navigate to="/login" replace />;
+  if (!user) {
+    // Team app with no session (e.g. just signed out): also sign out of the
+    // main site, which keeps its own session. One redirect, so nothing
+    // overrides it and the user lands on the main login form.
+    if (TEAM_CODE && MAIN_APP_URL) {
+      window.location.replace(`${MAIN_APP_URL}/logout`);
+      return <FullLoader />;
+    }
+    return <Navigate to="/login" replace />;
+  }
   // A signed-up-but-not-yet-approved user has an org_hierarchy row with
   // approved: false — block them from the app until an admin approves.
   if (profile && profile.approved === false) return <Navigate to="/pending-approval" replace />;
