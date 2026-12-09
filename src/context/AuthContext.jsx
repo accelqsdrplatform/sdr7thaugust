@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useState, useCallback } from 'react';
 import { supabase } from '../lib/supabase';
 import { getUserRole } from '../lib/auth';
+import { TEAM_CODE } from '../lib/team';
 
 const AuthContext = createContext(null);
 const VIEW_AS_KEY = 'accelq_view_as';
@@ -9,6 +10,21 @@ export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [profile, setProfile] = useState(null); // { role, full_name, region, id, reports_to }
   const [loading, setLoading] = useState(true);
+  // Set when a user signs in to a team app that isn't their team.
+  const [teamBlocked, setTeamBlocked] = useState(null);
+
+  // Team lock: on a team build (VITE_TEAM_CODE set), owners and sub-admins
+  // from other teams are signed out. Admins pass through.
+  const applyProfile = useCallback(async (p) => {
+    if (TEAM_CODE && p && p.role !== 'admin' && p.teamCode !== TEAM_CODE) {
+      setTeamBlocked(`This app is for the ${TEAM_CODE} team. Sign in with your team's app instead.`);
+      setProfile(null);
+      await supabase.auth.signOut();
+      return;
+    }
+    setTeamBlocked(null);
+    setProfile(p);
+  }, []);
 
   // Multi-factor auth assurance level, from Supabase Auth's own MFA API.
   // nextLevel === 'aal1' means this user has no verified TOTP factor yet
@@ -58,7 +74,7 @@ export function AuthProvider({ children }) {
         const session = data?.session ?? null;
         if (session?.user) {
           setUser(session.user);
-          getUserRole(session.user.id).then(setProfile).catch(() => {});
+          getUserRole(session.user.id).then(applyProfile).catch(() => {});
           refreshAal();
         } else {
           setAalLoading(false);
@@ -72,7 +88,7 @@ export function AuthProvider({ children }) {
         setUser(session.user);
         try {
           const p = await getUserRole(session.user.id);
-          setProfile(p);
+          await applyProfile(p);
         } catch {}
         refreshAal();
       } else {
@@ -85,7 +101,7 @@ export function AuthProvider({ children }) {
     });
 
     return () => subscription.unsubscribe();
-  }, [refreshAal]);
+  }, [refreshAal, applyProfile]);
 
   // Once we know the real profile, drop any stale "view as" state that
   // shouldn't exist (e.g. the real user is no longer an admin).
@@ -132,6 +148,7 @@ export function AuthProvider({ children }) {
       user: effectiveUser,
       profile: effectiveProfile,
       loading,
+      teamBlocked,
       realUser: user,
       realProfile: profile,
       viewingAs,
