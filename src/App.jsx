@@ -1,6 +1,8 @@
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
-import { Suspense, lazy, Component } from 'react';
+import { Suspense, lazy, Component, useState, useEffect } from 'react';
 import { AuthProvider, useAuth } from './context/AuthContext';
+import { supabase } from './lib/supabase';
+import { TEAM_CODE, MAIN_APP_URL } from './lib/team';
 import AppShell from './components/layout/AppShell';
 import { Toaster } from 'sonner';
 
@@ -37,6 +39,7 @@ const PortfolioOverview = lazy(() => import('./pages/PortfolioOverview'));
 const KPI          = lazy(() => import('./pages/KPI'));
 const DashboardAnalytics = lazy(() => import('./pages/DashboardAnalytics'));
 const OwnerLeaderboard = lazy(() => import('./pages/OwnerLeaderboard'));
+const AuthHandoff = lazy(() => import('./pages/AuthHandoff'));
 
 const PageLoader = () => (
   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '60vh', color: '#aaa', fontSize: 14 }}>
@@ -76,6 +79,44 @@ function FullLoader() {
   );
 }
 
+// Main build only: non-admin team members with their own team app are sent
+// there after sign-in. The team app receives a single-use magic-link token.
+function TeamHandoffGate({ children }) {
+  const [state, setState] = useState('checking');
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const { data: { session } } = await supabase.auth.getSession();
+        const { data, error } = await supabase.functions.invoke('team-handoff', {
+          headers: { Authorization: `Bearer ${session?.access_token || ''}` },
+        });
+        if (cancelled) return;
+        if (!error && data?.redirect) {
+          setState('redirecting');
+          window.location.replace(data.redirect);
+        } else {
+          setState('none');
+        }
+      } catch {
+        if (!cancelled) setState('none');
+      }
+    })();
+    return () => { cancelled = true; };
+  }, []);
+  if (state === 'none') return children;
+  return <FullLoader />;
+}
+
+// Team builds: sign-in happens on the main site only.
+function LoginRoute({ children }) {
+  if (TEAM_CODE && MAIN_APP_URL) {
+    window.location.replace(`${MAIN_APP_URL}/login`);
+    return <FullLoader />;
+  }
+  return <PublicRoute>{children}</PublicRoute>;
+}
+
 function ProtectedRoute({ children }) {
   const { user, profile, loading, aalLoading, mfaEnrolled, mfaVerified } = useAuth();
   if (loading || aalLoading) return <FullLoader />;
@@ -91,6 +132,9 @@ function ProtectedRoute({ children }) {
   if (import.meta.env.VITE_APP_ENV !== 'staging') {
     if (!mfaEnrolled) return <Navigate to="/mfa-setup" replace />;
     if (!mfaVerified) return <Navigate to="/mfa-challenge" replace />;
+  }
+  if (!TEAM_CODE && profile && profile.role !== 'admin' && profile.teamAppUrl) {
+    return <TeamHandoffGate>{children}</TeamHandoffGate>;
   }
   return children;
 }
@@ -123,7 +167,8 @@ export default function App() {
         <RouteErrorBoundary>
         <Suspense fallback={<PageLoader />}>
           <Routes>
-            <Route path="/login" element={<PublicRoute><Login /></PublicRoute>} />
+            <Route path="/login" element={<LoginRoute><Login /></LoginRoute>} />
+            <Route path="/auth/handoff" element={<AuthHandoff />} />
             <Route path="/signup" element={<PublicRoute><Signup /></PublicRoute>} />
             <Route path="/forgot-password" element={<PublicRoute><ForgotPassword /></PublicRoute>} />
             <Route path="/reset-password" element={<ResetPassword />} />
