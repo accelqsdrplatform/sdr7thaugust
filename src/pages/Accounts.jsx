@@ -4,7 +4,7 @@ import { supabase } from '../lib/supabase';
 import { useAuth } from '../context/AuthContext';
 import { GICS_SECTORS } from '../constants/industries';
 import { toast } from 'sonner';
-import BulkSelectPopover from '../components/BulkSelectPopover';
+import BulkSelectPopover from '../components/BulkSelectPopover'; import { useTeamScope } from '../context/TeamScopeContext';
 
 const LEGACY_TOOLS = ['selenium','uft','tosca','soapui','qtp','silktest','winrunner','loadrunner','jmeter','rational'];
 const MODERN_TOOLS = ['cypress','playwright','webdriverio','testcafe','k6','appium','detox','jest','pytest','robot framework'];
@@ -195,7 +195,7 @@ function FilterPill({ label, active, onClick }) {
 
 export default function Accounts() {
   const { user, profile } = useAuth();
-  const canViewAll = profile?.role === 'admin';   const { teamScope } = useTeamScope();   const { teamScope } = useTeamScope();   const { teamScope } = useTeamScope();   const { teamScope } = useTeamScope();   const { teamScope } = useTeamScope();
+  const canViewAll = profile?.role === 'admin'; const { teamScope } = useTeamScope();               
   const [viewAll, setViewAll] = useState(false); const [tierFilter, setTierFilter] = useState('P1');
   const navigate = useNavigate();
   const location = useLocation();
@@ -1119,7 +1119,7 @@ export default function Accounts() {
 /* ─────────────────────────────────────────────────────────── */
 function AccountDetail({ account, contacts, onUpdate, onContactStarted, navigate, onDeleted }) {
   const { user, profile } = useAuth();
-  const canViewAll = profile?.role === 'admin';   const { teamScope } = useTeamScope();   const { teamScope } = useTeamScope();   const { teamScope } = useTeamScope();   const { teamScope } = useTeamScope();   const { teamScope } = useTeamScope();
+  const canViewAll = profile?.role === 'admin'; const { teamScope } = useTeamScope();               
   const [data, setData] = useState(account);
   const [qualifying, setQualifying] = useState(null);
   const [myMailboxes, setMyMailboxes] = useState([]);
