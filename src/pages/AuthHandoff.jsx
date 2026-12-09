@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useSearchParams } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { MAIN_APP_URL } from '../lib/team';
 
@@ -7,7 +7,6 @@ import { MAIN_APP_URL } from '../lib/team';
 // token_hash. Exchanging it creates a session on this origin.
 export default function AuthHandoff() {
   const [params] = useSearchParams();
-  const navigate = useNavigate();
   const [error, setError] = useState(null);
   const started = useRef(false);
 
@@ -16,13 +15,16 @@ export default function AuthHandoff() {
     started.current = true;
     const tokenHash = params.get('token_hash');
     const type = params.get('type') || 'magiclink';
-    if (!tokenHash) { navigate('/login', { replace: true }); return; }
+    if (!tokenHash) { window.location.replace('/login'); return; }
     (async () => {
       const { error: vErr } = await supabase.auth.verifyOtp({ token_hash: tokenHash, type });
       if (vErr) { setError('This sign-in link has expired. Please sign in again.'); return; }
-      navigate('/', { replace: true });
+      // Full page load (not client-side navigate): the session is then read
+      // from storage before any route guard runs, so the app doesn't see a
+      // signed-out state and bounce back to the main site's /login.
+      window.location.replace('/');
     })();
-  }, [params, navigate]);
+  }, [params]);
 
   if (error) {
     return (
