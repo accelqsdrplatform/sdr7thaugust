@@ -16,9 +16,25 @@ export async function getSession() {
 }
 
 export async function getUserRole(userId) {
+  const profile = await getUserRoleBase(userId);
+  if (!profile) return null;
+  // Resolve the user's team code so the team-lock in AuthContext can compare it.
+  let teamCode = null;
+  if (profile.team_id) {
+    const { data: team } = await supabase
+      .from('teams')
+      .select('code')
+      .eq('id', profile.team_id)
+      .maybeSingle();
+    teamCode = team?.code || null;
+  }
+  return { ...profile, teamCode };
+}
+
+async function getUserRoleBase(userId) {
   const { data, error } = await supabase
     .from('org_hierarchy')
-    .select('role, full_name, region, reports_to, id, approved')
+    .select('role, full_name, region, reports_to, id, approved, team_id')
     .eq('user_id', userId)
     .single();
   if (error) return null;
