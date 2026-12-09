@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
-import { useAuth } from '../context/AuthContext'; import { markContactBounced } from '../utils/bounce';
+import { useAuth } from '../context/AuthContext'; import { useTeamScope } from '../context/TeamScopeContext'; import { markContactBounced } from '../utils/bounce';
 import { logEmailResponse, clearEmailResponse } from '../utils/emailResponses';
 import { toast } from 'sonner';
 import { normalizeIndustry } from '../constants/industryAliases';
@@ -38,7 +38,7 @@ function contactName(c) {
 export default function Contacts() {
   const { user, profile } = useAuth();
   const navigate = useNavigate();
-  const canViewAll = profile?.role === 'admin';
+  const canViewAll = profile?.role === 'admin'; const { teamScope } = useTeamScope(); const { teamScope } = useTeamScope(); const { teamScope } = useTeamScope();
   const [viewAll, setViewAll] = useState(false);
   const [contacts, setContacts] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -138,9 +138,9 @@ export default function Contacts() {
     }
   }, [sourceFilter, user.id]);
 
-  useEffect(() => { setPage(1); }, [filter, debouncedSearch, industryFilter, pitchTypeFilter, personaFilter, listFilter, hasEmailFilter, companyFilter, acctFilter, responseFilter, sourceFilter, countryFilter, batchFilter, dateAddedFilter, lastReachedFilter, dateAddedFrom, dateAddedTo, lastReachedFrom, lastReachedTo, jobChangeFilter, headcountFilter, freshCountFilter, acctLastTouchFrom, acctLastTouchTo, acctNeverTouched, viewAll]);
+  useEffect(() => { setPage(1); }, [filter, debouncedSearch, industryFilter, pitchTypeFilter, personaFilter, listFilter, hasEmailFilter, companyFilter, acctFilter, responseFilter, sourceFilter, countryFilter, batchFilter, dateAddedFilter, lastReachedFilter, dateAddedFrom, dateAddedTo, lastReachedFrom, lastReachedTo, jobChangeFilter, headcountFilter, freshCountFilter, acctLastTouchFrom, acctLastTouchTo, acctNeverTouched, viewAll, teamScope]);
 
-  useEffect(() => { fetchContacts(); }, [filter, debouncedSearch, industryFilter, pitchTypeFilter, personaFilter, campaignFilter, listFilter, hasEmailFilter, companyFilter, acctFilter, responseFilter, sourceFilter, countryFilter, batchFilter, dateAddedFilter, lastReachedFilter, dateAddedFrom, dateAddedTo, lastReachedFrom, lastReachedTo, jobChangeFilter, headcountFilter, freshCountFilter, acctLastTouchFrom, acctLastTouchTo, acctNeverTouched, page, viewAll]);
+  useEffect(() => { fetchContacts(); }, [filter, debouncedSearch, industryFilter, pitchTypeFilter, personaFilter, campaignFilter, listFilter, hasEmailFilter, companyFilter, acctFilter, responseFilter, sourceFilter, countryFilter, batchFilter, dateAddedFilter, lastReachedFilter, dateAddedFrom, dateAddedTo, lastReachedFrom, lastReachedTo, jobChangeFilter, headcountFilter, freshCountFilter, acctLastTouchFrom, acctLastTouchTo, acctNeverTouched, page, viewAll, teamScope]);
 
   useEffect(() => {
     const ids = contacts.map(c => c.id);
@@ -171,7 +171,7 @@ export default function Contacts() {
     let foq = supabase
       .from('contacts')
       .select('account_id, pitch_type, pitch_types, persona, campaign, company, status, source, accounts(industry, country)');
-    if (!viewAll || !canViewAll) foq = foq.eq('owner_id', user.id);
+    if (teamScope) foq = foq.eq('team_id', teamScope); else if (!viewAll || !canViewAll) foq = foq.eq('owner_id', user.id);
     const { data } = await foq;
     const rows = data || [];
     setIndustries([...new Set(rows.map(c => c.accounts?.industry || '').filter(Boolean))].sort());
@@ -268,7 +268,7 @@ export default function Contacts() {
     }
     const make = () => {
       let q = supabase.from('contacts').select(selectStr, opts);
-      if (!viewAll || !canViewAll) q = q.eq('owner_id', user.id);
+      if (teamScope) q = q.eq('team_id', teamScope); else if (teamScope) q = q.eq('team_id', teamScope); else if (!viewAll || !canViewAll) q = q.eq('owner_id', user.id);
       if (acctRes.active) q = q.in('account_id', acctRes.ids);
       if (listRes.active) q = q.in('id', listRes.ids);
       q = applySimpleFilters(q);
