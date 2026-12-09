@@ -1,12 +1,14 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { signIn } from '../lib/auth';
+import { useAuth } from '../context/AuthContext';
 
 export default function Login() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+  const { teamBlocked } = useAuth();
 
   async function handleSubmit(e) {
     e.preventDefault();
@@ -37,9 +39,9 @@ export default function Login() {
         <div style={{ fontSize: 20, fontWeight: 600, color: '#111', marginBottom: 6 }}>Sign in</div>
         <div style={{ fontSize: 13, color: '#666', marginBottom: 24 }}>Enter your team credentials to continue</div>
 
-        {error && (
+        {(error || teamBlocked) && (
           <div style={{ background: '#fef2f2', border: '1px solid #fecaca', borderRadius: 8, padding: '10px 14px', fontSize: 13, color: '#dc2626', marginBottom: 16 }}>
-            {error}
+            {error || teamBlocked}
           </div>
         )}
 
