@@ -18,11 +18,11 @@ export default function AuthHandoff() {
     if (!tokenHash) { window.location.replace('/login'); return; }
     (async () => {
       const { error: vErr } = await supabase.auth.verifyOtp({ token_hash: tokenHash, type });
-      if (vErr) { setError('This sign-in link has expired. Please sign in again.'); return; }
+      if (vErr) { const { data: sd } = await supabase.auth.getSession(); if (sd?.session) { window.location.replace("/"); return; } const rk = "accelq_handoff_retry"; let tried = false; try { tried = !!sessionStorage.getItem(rk); } catch {} if (MAIN_APP_URL && !tried) { try { sessionStorage.setItem(rk, "1"); } catch {} window.location.replace(MAIN_APP_URL + "/"); return; } setError("This sign-in link has expired. Please sign in again."); return; }
       // Full page load (not client-side navigate): the session is then read
       // from storage before any route guard runs, so the app doesn't see a
       // signed-out state and bounce back to the main site's /login.
-      window.location.replace('/');
+      try { sessionStorage.removeItem('accelq_handoff_retry'); } catch {} window.location.replace('/');
     })();
   }, [params]);
 
