@@ -83,7 +83,7 @@ const roleMeta = {
   admin:      { color: '#7c3aed', label: 'Admin' },
 };
 
-function navKeyFor(profile) {
+const EXTRA_NAV = { '/events': { to: '/events', icon: '🎪', label: 'Events' } }; function navKeyFor(profile) {
   const role = profile?.role || 'owner';
   if (role === 'sub-admin') {
     return profile?.subAdminTier === 'team' ? 'sub-admin-team' : 'sub-admin-direct';
@@ -124,7 +124,7 @@ export default function Sidebar() {
   const { profile, user } = useAuth();
   const displayName = profile?.full_name || user?.email?.split('@')[0] || '—';
   const role = profile?.role || 'owner';
-  const baseNav = navByRole[navKeyFor(profile)] || navByRole.owner;
+  const baseNav = (navByRole[navKeyFor(profile)] || navByRole.owner).concat((profile?.teamConfig?.nav?.extra || []).map(p => EXTRA_NAV[p]).filter(Boolean));
   // Portfolio is pinned to the top; Campaigns sits right after Dashboard.
   const portfolioItems = baseNav.filter(item => item.to === '/portfolio');
   const otherItems = baseNav.filter(item => item.to !== '/portfolio');
