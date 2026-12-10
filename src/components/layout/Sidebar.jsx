@@ -130,7 +130,7 @@ export default function Sidebar() {
   const otherItems = baseNav.filter(item => item.to !== '/portfolio');
   const campaignsItem = { to: '/dashboard-analytics', icon: '📊', label: 'Campaigns' };
   const nav = [...portfolioItems, otherItems[0], campaignsItem, ...otherItems.slice(1)];
-  const meta = roleMeta[role] || roleMeta.owner;
+  const navCfg = profile?.teamConfig?.nav || {}; const hiddenNav = new Set(navCfg.hidden || []); const navOrder = Array.isArray(navCfg.order) ? navCfg.order : null; const rank = (p) => { const i = navOrder.indexOf(p); return i < 0 ? 999 : i; }; let visibleNav = nav.filter(item => item && !hiddenNav.has(item.to)); if (navOrder) visibleNav = [...visibleNav].sort((a, b) => rank(a.to) - rank(b.to)); const meta = roleMeta[role] || roleMeta.owner;
 
   const linkStyle = (isActive) => ({
     display: 'flex', alignItems: 'center', gap: 10, padding: '8px 12px',
@@ -184,7 +184,7 @@ export default function Sidebar() {
       {/* Nav */}
       <nav style={{ flex: 1, padding: '10px 8px', overflowY: 'auto' }}>
         {!collapsed && <div style={{ fontSize: 10, color: '#bbb', padding: '6px 8px 4px', letterSpacing: '0.5px' }}>MENU</div>}
-        {nav.map(item => (
+        {visibleNav.map(item => (
           <NavLink key={item.to} to={item.to} end={item.end} title={collapsed ? item.label : undefined}
             style={({ isActive }) => ({ ...linkStyle(isActive), justifyContent: collapsed ? 'center' : 'flex-start' })}>
             <span style={{ fontSize: 14 }}>{item.icon}</span>
