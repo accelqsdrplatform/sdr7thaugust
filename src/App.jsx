@@ -5,6 +5,7 @@ import { supabase } from './lib/supabase';
 import { TEAM_CODE, MAIN_APP_URL } from './lib/team';
 import AppShell from './components/layout/AppShell';
 import { Toaster } from 'sonner';
+const SKIP_MFA = import.meta.env.VITE_APP_ENV === 'staging'; // staging only: test users have no TOTP factor
 
 // Lazy-load every page — only downloaded when first visited
 const Login        = lazy(() => import('./pages/Login'));
@@ -153,8 +154,8 @@ function ProtectedRoute({ children }) {
   // Staging only (VITE_APP_ENV=staging): skip the MFA gate so test users can log in.
   // Production builds leave VITE_APP_ENV unset, so MFA stays mandatory there.
   if (import.meta.env.VITE_APP_ENV !== 'staging') {
-    if (!mfaEnrolled) return <Navigate to="/mfa-setup" replace />;
-    if (!mfaVerified) return <Navigate to="/mfa-challenge" replace />;
+    if (!SKIP_MFA && !mfaEnrolled) return <Navigate to="/mfa-setup" replace />;
+    if (!SKIP_MFA && !mfaVerified) return <Navigate to="/mfa-challenge" replace />;
   }
   if (!TEAM_CODE && profile && profile.role !== 'admin' && profile.teamAppUrl) {
     return <TeamHandoffGate>{children}</TeamHandoffGate>;
