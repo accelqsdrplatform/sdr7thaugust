@@ -1,4 +1,4 @@
-import { Outlet } from 'react-router-dom';
+import { Outlet, Navigate, useLocation } from 'react-router-dom';
 import Sidebar from './Sidebar'; import GlobalSearch from './GlobalSearch';
 import { useAuth } from '../../context/AuthContext';
 import { TeamScopeProvider, useTeamScope } from '../../context/TeamScopeContext';
@@ -46,7 +46,7 @@ style={{ padding: '4px 8px', borderRadius: 6, border: '1px solid #e0e0e0', fontS
 );
 }
 
-export default function AppShell() {
+export default function AppShell() { const { profile } = useAuth(); const { pathname } = useLocation(); const hiddenNav = profile?.teamConfig?.nav?.hidden || []; const isHidden = hiddenNav.some(p => p && p !== '/' && (pathname === p || pathname.startsWith(p + '/'))); if (isHidden) return <Navigate to="/" replace />;
 return (
 <TeamScopeProvider>
 <div style={{ display: 'flex', height: '100vh', overflow: 'hidden', background: '#f5f5f3' }}>
