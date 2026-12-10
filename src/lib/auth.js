@@ -19,18 +19,18 @@ export async function getUserRole(userId) {
   const profile = await getUserRoleBase(userId);
   if (!profile) return null;
   // Resolve the user's team code so the team-lock in AuthContext can compare it.
-  let teamCode = null;
+  let teamCode = null, teamConfig = {};
   let teamAppUrl = null;
   if (profile.team_id) {
     const { data: team } = await supabase
       .from('teams')
-      .select('code, app_url')
+      .select('code, app_url, config')
       .eq('id', profile.team_id)
       .maybeSingle();
     teamCode = team?.code || null;
-    teamAppUrl = team?.app_url || null;
+    teamAppUrl = team?.app_url || null; teamConfig = team?.config || {};
   }
-  return { ...profile, teamCode, teamAppUrl };
+  return { ...profile, teamCode, teamAppUrl, teamConfig };
 }
 
 async function getUserRoleBase(userId) {
