@@ -7,3 +7,4 @@ not_found_handling = "single-page-application"
 # Worker name is passed per worker in the Cloudflare deploy command (--name), so one repo can deploy several workers.
 # Build trigger: EVENTS, ACCT_DEV and PARTNER workers connected to staging builds (Dec 2026).
 # Rebuild trigger: EVENTS worker staging build (Dec 10 2026).
+# Rebuild trigger: PARTNER and ACCT_DEV staging builds (Dec 10 2026).
