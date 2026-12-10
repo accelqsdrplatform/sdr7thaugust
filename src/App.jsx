@@ -134,7 +134,7 @@ function LogoutRoute() {
 
 function ProtectedRoute({ children }) {
   const { user, profile, loading, aalLoading, mfaEnrolled, mfaVerified } = useAuth();
-  if (loading || aalLoading) return <FullLoader />;
+  if (loading || (!SKIP_MFA && aalLoading)) return <FullLoader />;
   if (!user) {
     // Team app with no session (e.g. just signed out): also sign out of the
     // main site, which keeps its own session. One redirect, so nothing
