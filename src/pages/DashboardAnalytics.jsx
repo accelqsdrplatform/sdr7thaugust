@@ -563,11 +563,13 @@ export default function DashboardAnalytics() {
             ))}
           </select>
         )}
+        {profile?.teamConfig?.features?.events !== true && (
         <select value={tierFilter} onChange={e => setTierFilter(e.target.value)} style={inputStyle}>
           <option value="ALL">All tiers</option>
           <option value="P1">P1</option>
           <option value="P2">P2</option>
         </select>
+        )}
         <select value={regionFilter} onChange={e => setRegionFilter(e.target.value)} style={inputStyle}>
           <option value="">All regions</option>
           {regionOptions.map(r => <option key={r} value={r}>{r}</option>)}

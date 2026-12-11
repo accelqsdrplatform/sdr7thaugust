@@ -714,7 +714,7 @@ export default function Accounts() {
                     {viewAll ? 'Team' : 'All'}
                   </button>
                 )}
-                <select value={tierFilter} onChange={e => setTierFilter(e.target.value)} title="Account tier" style={{ padding: '2px 8px', borderRadius: 20, border: '1px solid #e0e0e0', marginLeft: 6, fontSize: 10, fontWeight: 600, cursor: 'pointer', background: tierFilter === 'P1' ? '#111' : tierFilter === 'P2' ? '#d97706' : '#2563eb', color: '#fff' }}><option value="P1">P1</option><option value="P2">P2</option><option value="ALL">P1+P2</option></select>
+                {profile?.teamConfig?.features?.events !== true && (<select value={tierFilter} onChange={e => setTierFilter(e.target.value)} title="Account tier" style={{ padding: '2px 8px', borderRadius: 20, border: '1px solid #e0e0e0', marginLeft: 6, fontSize: 10, fontWeight: 600, cursor: 'pointer', background: tierFilter === 'P1' ? '#111' : tierFilter === 'P2' ? '#d97706' : '#2563eb', color: '#fff' }}><option value="P1">P1</option><option value="P2">P2</option><option value="ALL">P1+P2</option></select>)}
               </div>
               <div style={{ fontSize: 11, color: '#9ca3af', marginTop: 1 }}>{filtered.length} of {accounts.length} companies</div>
             </div>
@@ -1945,7 +1945,7 @@ if (r.employee_count_range && !data.employee_count) updates.employee_count = r.e
             </div>
           </div>
           <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexShrink: 0, flexWrap: 'wrap' }}>
-            <select value={data.tier || 'P1'} onChange={e => patch({ tier: e.target.value })} title="Account priority tier" style={{ padding: '6px 14px', borderRadius: 8, border: 'none', cursor: 'pointer', fontWeight: 700, fontSize: 13, background: data.tier === 'P2' ? '#fef3c7' : '#111', color: data.tier === 'P2' ? '#92400e' : '#fff' }}><option value="P1">P1</option><option value="P2">P2</option></select>
+            {profile?.teamConfig?.features?.events !== true && (<select value={data.tier || 'P1'} onChange={e => patch({ tier: e.target.value })} title="Account priority tier" style={{ padding: '6px 14px', borderRadius: 8, border: 'none', cursor: 'pointer', fontWeight: 700, fontSize: 13, background: data.tier === 'P2' ? '#fef3c7' : '#111', color: data.tier === 'P2' ? '#92400e' : '#fff' }}><option value="P1">P1</option><option value="P2">P2</option></select>)}
             <button onClick={() => setShowScoreBreakdown(true)} title="Score breakdown" style={{
               display: 'flex', alignItems: 'center', gap: 6, padding: '6px 14px', borderRadius: 8,
               background: sc.bg, color: sc.color, border: 'none', cursor: 'pointer', fontWeight: 700, fontSize: 14,
