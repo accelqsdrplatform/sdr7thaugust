@@ -46,8 +46,7 @@ function PhaseBadge({ phase, step, total }) {
 
 export default function EventDetail() {
   const { id } = useParams();
-  const { profile } = useAuth();
-  const canManage = profile?.role === 'admin' || profile?.role === 'sub-admin';
+  const { profile, user } = useAuth();
 
   const [event, setEvent] = useState(null);
   const [settings, setSettings] = useState(null);
@@ -58,6 +57,9 @@ export default function EventDetail() {
   const [picker, setPicker] = useState(false);
   const [pickable, setPickable] = useState([]);
   const [pickQuery, setPickQuery] = useState('');
+
+  const canManage = profile?.role === 'admin' || profile?.role === 'sub-admin'
+    || (!!event?.owner_id && event.owner_id === user?.id);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -143,26 +145,15 @@ export default function EventDetail() {
     setPickable((data || []).filter(a => !already.has(a.id)));
   }
 
-  // Adding an account to the event brings its contacts along, since the
-  // sequence is run against people, not companies. Bounced addresses are
-  // deliberately left out.
+  // Linking the account is all the page has to do: the database pulls that
+  // account's contacts onto the event, and keeps doing it for contacts added
+  // later by any route — CSV import, Apollo, a list, or by hand.
   async function addAccount(account) {
-    const { error: aErr } = await supabase.from('event_accounts')
+    const { error } = await supabase.from('event_accounts')
       .insert({ event_id: id, account_id: account.id });
-    if (aErr && !String(aErr.message).includes('duplicate')) { toast.error(aErr.message); return; }
+    if (error && !String(error.message).includes('duplicate')) { toast.error(error.message); return; }
 
-    const { data: cs } = await supabase.from('contacts')
-      .select('id, bounced')
-      .eq('account_id', account.id);
-
-    const fresh = (cs || []).filter(c => !c.bounced);
-    if (fresh.length) {
-      const { error: cErr } = await supabase.from('event_contacts')
-        .upsert(fresh.map(c => ({ event_id: id, contact_id: c.id })), { onConflict: 'event_id,contact_id', ignoreDuplicates: true });
-      if (cErr) { toast.error(cErr.message); return; }
-    }
-
-    toast.success(account.name + ' added' + (fresh.length ? ' with ' + fresh.length + ' contact' + (fresh.length === 1 ? '' : 's') : ' — no contacts on it yet'));
+    toast.success(account.name + ' added — its contacts are on the event');
     setPickable(prev => prev.filter(a => a.id !== account.id));
     load();
   }
@@ -258,8 +249,12 @@ export default function EventDetail() {
             onChange={e => setPickQuery(e.target.value)}
             placeholder="Search accounts…"
             style={{ width: '100%', padding: '8px 10px', borderRadius: 8, border: '1px solid #e0e0e0',
-                     fontSize: 13, boxSizing: 'border-box', marginBottom: 10 }}
+                     fontSize: 13, boxSizing: 'border-box', marginBottom: 6 }}
           />
+          <div style={{ ...muted, marginBottom: 10 }}>
+            Contacts follow their account automatically — anyone added to one of these
+            accounts later, however you add them, joins this event too.
+          </div>
           <div style={{ maxHeight: 260, overflowY: 'auto' }}>
             {pickable
               .filter(a => !pickQuery || (a.name || '').toLowerCase().includes(pickQuery.toLowerCase()))
