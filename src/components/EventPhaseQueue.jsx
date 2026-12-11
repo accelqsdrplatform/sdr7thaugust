@@ -47,6 +47,7 @@ export default function EventPhaseQueue() {
 
   const [rows, setRows] = useState([]);
   const [settings, setSettings] = useState({}); // event_id -> resolved phase settings
+  const [events, setEvents] = useState([]);     // every event this person can see
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(null);
   // The events team has no P1/P2 tiers — the event itself is how they slice
@@ -85,6 +86,13 @@ export default function EventPhaseQueue() {
 
     const live = (data || []).filter(r => r.contacts && !r.contacts.bounced);
     setRows(live);
+
+    // Row-level security limits this to the caller's own events, or the whole
+    // team for an admin — the same scope as the queue itself.
+    const { data: evs } = await supabase.from('events')
+      .select('id, name')
+      .order('starts_on', { ascending: true, nullsFirst: false });
+    setEvents(evs || []);
 
     const ids = [...new Set(live.map(r => r.event_id))];
     const resolved = {};
@@ -135,19 +143,10 @@ export default function EventPhaseQueue() {
     try { id ? localStorage.setItem('event_queue_filter', id) : localStorage.removeItem('event_queue_filter'); } catch {}
   }
 
-  // Every event this person has work on today, for the picker.
-  const eventOptions = [];
-  const seen = new Set();
-  for (const r of rows) {
-    if (r.events?.id && !seen.has(r.events.id)) {
-      seen.add(r.events.id);
-      eventOptions.push({ id: r.events.id, name: r.events.name || 'Event' });
-    }
-  }
-  eventOptions.sort((a, b) => a.name.localeCompare(b.name));
+  const eventOptions = events.map(e => ({ id: e.id, name: e.name || 'Event' }));
 
-  // A filter on an event that has nothing due today would silently hide
-  // everything, so fall back to showing all rather than an empty screen.
+  // Picking an event that has nothing due today is a legitimate choice — the
+  // phases then show their own empty states rather than the screen going blank.
   const activeFilter = eventOptions.some(e => e.id === eventFilter) ? eventFilter : '';
   const shown = activeFilter ? rows.filter(r => r.event_id === activeFilter) : rows;
   const total = shown.length;
@@ -159,7 +158,7 @@ export default function EventPhaseQueue() {
         <span style={{ fontSize: 12.5, color: '#999' }}>
           {loading ? 'loading…' : total === 0 ? 'nothing due today' : total + ' due today'}
         </span>
-        {eventOptions.length > 1 && (
+        {eventOptions.length > 0 && (
           <select value={activeFilter} onChange={e => chooseEvent(e.target.value)} title="Event"
                   style={{ marginLeft: 'auto', padding: '3px 10px', borderRadius: 20,
                            border: '1.5px solid #e0e0e0', fontSize: 11, fontWeight: 600,
