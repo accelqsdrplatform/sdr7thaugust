@@ -690,6 +690,9 @@ export default function FollowUps() {
   const byEventAndPhase=list=>{
     if(!eventsEnabled) return list;
     return list.filter(c=>{
+      // This team works events only — a contact that isn't on one doesn't
+      // belong in their queue at all.
+      if(!eventContactIds.has(c.id)) return false;
       if(activeEventFilter&&eventById[c.id]!==activeEventFilter) return false;
       if(phaseFilter&&eventPhaseById[c.id]!==phaseFilter) return false;
       return true;
