@@ -1,4 +1,5 @@
 import { useEffect, useState, useCallback } from 'react';
+import { Link } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../context/AuthContext';
 import { toast } from 'sonner';
@@ -220,7 +221,7 @@ export default function Events() {
           {events.map(ev => {
             const c = counts[ev.id] || { accounts: 0, contacts: 0 };
             return (
-              <div key={ev.id} style={card}>
+              <Link key={ev.id} to={'/events/' + ev.id} style={{ ...card, display: 'block', textDecoration: 'none', color: 'inherit' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 16 }}>
                   <div style={{ minWidth: 0 }}>
                     <div style={{ fontSize: 15, fontWeight: 600, color: '#111' }}>
@@ -247,7 +248,7 @@ export default function Events() {
                     </div>
                   </div>
                 </div>
-              </div>
+              </Link>
             );
           })}
         </div>
