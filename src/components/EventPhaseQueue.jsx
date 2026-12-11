@@ -15,7 +15,7 @@ import { toast } from 'sonner';
 
 const PHASES = [
   { key: 'pre', label: 'Pre-event', color: '#2563eb', blurb: 'Before the event opens.' },
-  { key: 'during', label: 'During the event', color: '#d97706', blurb: 'While the event is running.' },
+  { key: 'during', label: 'At the event', color: '#d97706', blurb: 'While the event is running.' },
   { key: 'post', label: 'Post-event', color: '#059669', blurb: 'After the event has finished.' },
 ];
 
@@ -39,6 +39,20 @@ export default function EventPhaseQueue() {
   const [eventFilter, setEventFilter] = useState(() => {
     try { return localStorage.getItem('event_queue_filter') || ''; } catch { return ''; }
   });
+  // Each phase is a drop-down. Open by default, and whichever the SDR leaves
+  // closed stays closed next time they come back to the queue.
+  const [open, setOpen] = useState(() => {
+    try { return JSON.parse(localStorage.getItem('event_queue_open') || '{}'); }
+    catch { return {}; }
+  });
+
+  function togglePhase(key) {
+    setOpen(prev => {
+      const next = { ...prev, [key]: prev[key] === false };
+      try { localStorage.setItem('event_queue_open', JSON.stringify(next)); } catch {}
+      return next;
+    });
+  }
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -142,26 +156,36 @@ export default function EventPhaseQueue() {
         )}
       </div>
 
-      {!loading && total === 0 && (
-        <div style={{ background: '#fff', border: '0.5px solid #e8e8e4', borderRadius: 10,
-                      padding: 16, fontSize: 13, color: '#777' }}>
-          {activeFilter ? 'Nothing due on this event today.' : 'Nothing due on your events today.'}
-        </div>
-      )}
-
       {PHASES.map(p => {
         const items = shown.filter(r => r.phase === p.key);
-        if (loading || items.length === 0) return null;
+        const isOpen = open[p.key] !== false;
         return (
           <div key={p.key} style={{ background: '#fff', border: '0.5px solid #e8e8e4',
                                     borderRadius: 10, marginBottom: 12 }}>
-            <div style={{ padding: '11px 14px', borderBottom: '0.5px solid #f0f0ee' }}>
-              <span style={{ fontSize: 13.5, fontWeight: 600, color: p.color }}>{p.label}</span>
-              <span style={{ fontSize: 12.5, color: '#aaa', marginLeft: 8 }}>{items.length}</span>
-              <div style={{ fontSize: 12, color: '#999', marginTop: 2 }}>{p.blurb}</div>
-            </div>
+            <button type="button" onClick={() => togglePhase(p.key)}
+                    aria-expanded={isOpen}
+                    style={{ width: '100%', display: 'flex', alignItems: 'center', gap: 10,
+                             padding: '11px 14px', border: 'none', background: 'transparent',
+                             textAlign: 'left', cursor: 'pointer',
+                             borderBottom: isOpen ? '0.5px solid #f0f0ee' : 'none' }}>
+              <span style={{ fontSize: 10, color: '#aaa', width: 10, flexShrink: 0,
+                             display: 'inline-block',
+                             transform: isOpen ? 'rotate(90deg)' : 'none',
+                             transition: 'transform 0.12s' }}>▶</span>
+              <span style={{ minWidth: 0 }}>
+                <span style={{ fontSize: 13.5, fontWeight: 600, color: p.color }}>{p.label}</span>
+                <span style={{ fontSize: 12.5, color: '#aaa', marginLeft: 8 }}>{items.length}</span>
+                <span style={{ display: 'block', fontSize: 12, color: '#999', marginTop: 2 }}>{p.blurb}</span>
+              </span>
+            </button>
 
-            {items.map(r => {
+            {isOpen && items.length === 0 && (
+              <div style={{ padding: '12px 14px', fontSize: 12.5, color: '#aaa' }}>
+                {loading ? 'Loading…' : 'Nothing due in this phase today.'}
+              </div>
+            )}
+
+            {isOpen && items.map(r => {
               const c = r.contacts || {};
               const count = settings[r.event_id]?.[p.key]?.count;
               const step = Number.isFinite(count) ? Math.min(r.phase_step + 1, count) + ' of ' + count : null;
