@@ -107,6 +107,9 @@ export default function FollowUps() {
   const canViewAll = ['admin','sub-admin'].includes(profile?.role); const { teamScope } = useTeamScope();
   const [eventContactIds, setEventContactIds] = useState(new Set());
   const [eventPhaseById, setEventPhaseById] = useState({});
+  const [eventById, setEventById] = useState({});
+  const [eventList, setEventList] = useState([]);
+  const [eventFilter, setEventFilter] = useState(()=>{ try{ return localStorage.getItem('followups_event_filter')||''; }catch{ return ''; } });
   const [openPhases, setOpenPhases] = useState(()=>{ try{ return JSON.parse(localStorage.getItem('followups_phase_open')||'{}'); }catch{ return {}; } });
   const [viewAll, setViewAll] = useState(false); const [tierFilter, setTierFilter] = useState('P1');
   const [capWarnings, setCapWarnings] = useState([]); // [{ email, sentToday, cap }]
@@ -250,9 +253,13 @@ export default function FollowUps() {
     setContacts(rows||[]);
     // Contacts that sit on an event — kept out of the lists below.
     if(profile?.teamConfig?.features?.events===true){
-      const { data:ec } = await supabase.from('event_contacts').select('contact_id, phase, status').eq('status','active');
+      const { data:ec } = await supabase.from('event_contacts').select('contact_id, event_id, phase, status').eq('status','active');
       setEventContactIds(new Set((ec||[]).map(r=>r.contact_id)));
-      const byId={}; (ec||[]).forEach(r=>{ byId[r.contact_id]=r.phase; }); setEventPhaseById(byId);
+      const byId={}, evById={};
+      (ec||[]).forEach(r=>{ byId[r.contact_id]=r.phase; evById[r.contact_id]=r.event_id; });
+      setEventPhaseById(byId); setEventById(evById);
+      const { data:evs } = await supabase.from('events').select('id, name').order('starts_on',{ascending:true,nullsFirst:false});
+      setEventList(evs||[]);
     }
     loadCapWarnings(rows||[]);
     const accMap={};
@@ -672,9 +679,11 @@ export default function FollowUps() {
   // out of the standard sections — otherwise the same person appears twice.
   const filteredFresh=notOnAnEvent(allFresh);
   const filteredActive=notOnAnEvent(allActive);
+  const activeEventFilter=eventList.some(e=>e.id===eventFilter)?eventFilter:'';
   const phaseGroups=eventsEnabled?EVENT_PHASES.map(ph=>({
     ...ph,
-    items:[...allFresh,...allActive].filter(c=>onAnEvent(c)&&eventPhaseById[c.id]===ph.key),
+    items:[...allFresh,...allActive].filter(c=>onAnEvent(c)&&eventPhaseById[c.id]===ph.key
+      &&(!activeEventFilter||eventById[c.id]===activeEventFilter)),
   })):[];
   function togglePhase(key){
     setOpenPhases(prev=>{ const next={...prev,[key]:prev[key]===false}; try{ localStorage.setItem('followups_phase_open',JSON.stringify(next)); }catch{} return next; });
@@ -859,6 +868,17 @@ export default function FollowUps() {
 
         {/* Filter row */}
         <div style={{display:'flex',gap:8,alignItems:'center',flexWrap:'wrap',padding:'8px 24px 12px'}}>
+          {eventsEnabled&&eventList.length>0&&(
+            <div style={{display:'flex',gap:4,alignItems:'center'}}>
+              <span style={{fontSize:10,color:'#9ca3af',fontWeight:600,textTransform:'uppercase',letterSpacing:'0.05em'}}>Event:</span>
+              <select value={activeEventFilter}
+                onChange={e=>{ const v=e.target.value; setEventFilter(v); try{ v?localStorage.setItem('followups_event_filter',v):localStorage.removeItem('followups_event_filter'); }catch{} }}
+                style={{padding:'5px 10px',borderRadius:8,border:'1px solid #e5e7eb',fontSize:12,fontWeight:600,cursor:'pointer',background:activeEventFilter?'#111':'#fff',color:activeEventFilter?'#fff':'#374151'}}>
+                <option value="">All events</option>
+                {eventList.map(ev=><option key={ev.id} value={ev.id}>{ev.name}</option>)}
+              </select>
+            </div>
+          )}
           <input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Name, company, email..."
             style={{paddingLeft:12,paddingRight:10,paddingTop:6,paddingBottom:6,borderRadius:8,border:'1px solid #e5e7eb',fontSize:12,width:190,outline:'none',background:'#f9fafb'}}/>
           <div style={{display:'flex',gap:4,alignItems:'center'}}>
