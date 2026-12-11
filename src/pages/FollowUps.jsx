@@ -39,6 +39,11 @@ const EVENT_PHASES = [
   { key: 'post',   label: 'Post-event',   color: '#059669' },
 ];
 
+// Staging only: stand in a placeholder draft so a stage can be marked sent
+// without spending an AI generation. Production builds leave VITE_APP_ENV
+// unset, so this is false there and the real draft is still required.
+const ALLOW_DUMMY_DRAFT = import.meta.env.VITE_APP_ENV === 'staging';
+
 const TIMING_GROUPS = [
   { key: 'overdue', label: 'Overdue',   color: '#dc2626' },
   { key: 'today',   label: 'Due Today', color: '#059669' },
@@ -392,10 +397,14 @@ export default function FollowUps() {
   // flicker or full-queue refetch, so bulk calls can batch those once.
   async function markSentCore(contact){
     const next=contact.status==='F5'?'cooling_off':NEXT_STAGE[contact.status]; if(!next) return;
-    const draft=drafts[contact.id];
+    let draft=drafts[contact.id];
     if(!draft?.subject?.trim() && !draft?.body?.trim()){
-      toast.error('Generate a draft before marking this stage as sent.');
-      return;
+      if(!ALLOW_DUMMY_DRAFT){
+        toast.error('Generate a draft before marking this stage as sent.');
+        return;
+      }
+      draft={ subject:'[test] '+contact.status+' to '+((contact.first_name||'')+' '+(contact.last_name||'')).trim(),
+              body:'Placeholder used on staging to test the sequence. No email was written or sent.' };
     }
     const now=new Date().toISOString();
     const daysToNext=(cadence[contact.status]??3);
@@ -1176,7 +1185,7 @@ function ContactRow({contact:c,accounts,drafts,drafting,draftOpen,copied,marking
                   color:hasDraft?'#7c3aed':'#fff',boxShadow:!hasDraft?'0 1px 4px rgba(37,99,235,0.3)':'none'}}>
                 {draftBtnLabel}
               </button>
-              {hasDraft&&<button onClick={()=>onMarkSent(c)} disabled={isMarking}
+              {(hasDraft||ALLOW_DUMMY_DRAFT)&&<button onClick={()=>onMarkSent(c)} disabled={isMarking}
                 style={{padding:'5px 11px',borderRadius:7,fontSize:11,fontWeight:700,border:'none',
                   background:isMarking?'#d1fae5':'#059669',color:'#fff',cursor:isMarking?'wait':'pointer'}}>
                 {isMarking?'Done!':markSentLabel}
