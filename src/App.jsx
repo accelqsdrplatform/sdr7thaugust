@@ -40,7 +40,7 @@ const PortfolioOverview = lazy(() => import('./pages/PortfolioOverview'));
 const KPI          = lazy(() => import('./pages/KPI'));
 const DashboardAnalytics = lazy(() => import('./pages/DashboardAnalytics'));
 const OwnerLeaderboard = lazy(() => import('./pages/OwnerLeaderboard'));
-const AuthHandoff = lazy(() => import('./pages/AuthHandoff')); const Events = lazy(() => import('./pages/Events'));
+const AuthHandoff = lazy(() => import('./pages/AuthHandoff')); const Events = lazy(() => import('./pages/Events')); const EventDetail = lazy(() => import('./pages/EventDetail'));
 
 const PageLoader = () => (
   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '60vh', color: '#aaa', fontSize: 14 }}>
@@ -225,7 +225,7 @@ export default function App() {
               <Route path="portfolio" element={<PortfolioOverview />} />
               <Route path="kpi" element={<KPI />} />
               <Route path="dashboard-analytics" element={<DashboardAnalytics />} />
-              <Route path="owner-leaderboard" element={<OwnerLeaderboard />} /> <Route path="events" element={<Events />} />
+              <Route path="owner-leaderboard" element={<OwnerLeaderboard />} /> <Route path="events" element={<Events />} /> <Route path="events/:id" element={<EventDetail />} />
             </Route>
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
