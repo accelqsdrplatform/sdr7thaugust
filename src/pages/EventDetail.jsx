@@ -27,6 +27,13 @@ function avatarColor(str) {
   return AVATAR_PALETTE[Math.abs(h) % AVATAR_PALETTE.length];
 }
 
+// A contact is "in the queue" once outreach has actually been started on
+// them — they have a due date or they are part-way through the sequence.
+const SEQUENCE_STATUSES = ['F1', 'F2', 'F3', 'F4', 'F5'];
+function isStarted(c) {
+  return !!c?.next_followup || SEQUENCE_STATUSES.includes(c?.status);
+}
+
 function fullName(c) {
   const n = [c?.first_name, c?.last_name].filter(Boolean).join(' ').trim();
   return n || c?.email || 'Unnamed contact';
@@ -59,6 +66,15 @@ export default function EventDetail() {
   const [search, setSearch] = useState('');
   const [phaseTab, setPhaseTab] = useState('all');
 
+  // Ticking rows on the list and pushing them into the follow-up queue.
+  const [selected, setSelected] = useState(() => new Set());
+  const [queuePhase, setQueuePhase] = useState('keep');
+  const [queueTrack, setQueueTrack] = useState('ai');   // 'ai' or a template id
+  const [mailboxes, setMailboxes] = useState([]);
+  const [mailboxId, setMailboxId] = useState('');
+  const [templates, setTemplates] = useState([]);
+  const [queueing, setQueueing] = useState(false);
+
   const [adding, setAdding] = useState(false);
   const [candidates, setCandidates] = useState([]);
   const [addQuery, setAddQuery] = useState('');
@@ -83,7 +99,7 @@ export default function EventDetail() {
     setSettings(set || null);
 
     const { data: ec } = await supabase.from('event_contacts')
-      .select('contact_id, phase, phase_step, status, next_due_on, last_sent_on, contacts(id, first_name, last_name, email, title, company, linkedin_url, bounced, status)')
+      .select('contact_id, phase, phase_step, status, next_due_on, last_sent_on, contacts(id, first_name, last_name, email, title, company, linkedin_url, bounced, status, next_followup, track, sender_account_id, sender_email)')
       .eq('event_id', id);
 
     setRows((ec || []).map(r => ({ ...r, contact: r.contacts })).filter(r => r.contact));
@@ -91,6 +107,23 @@ export default function EventDetail() {
   }, [id]);
 
   useEffect(() => { load(); }, [load]);
+
+  // Mailboxes and templates, so a contact can be pushed into the queue from
+  // here with the same choices the Accounts page offers.
+  useEffect(() => {
+    if (!user?.id) return;
+    (async () => {
+      const [{ data: mbs }, { data: tpls }] = await Promise.all([
+        supabase.from('email_accounts').select('id, email_address')
+          .eq('user_id', user.id).eq('is_active', true).order('created_at'),
+        supabase.from('templates').select('id, name, version')
+          .eq('status', 'approved').eq('visibility', 'org').order('name'),
+      ]);
+      setMailboxes(mbs || []);
+      setTemplates(tpls || []);
+      if ((mbs || []).length) setMailboxId(prev => prev || mbs[0].id);
+    })();
+  }, [user?.id]);
 
   const countFor = useCallback((phase) => {
     const n = settings?.[phase]?.count;
@@ -122,6 +155,101 @@ export default function EventDetail() {
     if (error) { toast.error(error.message); return; }
     setRows(prev => prev.filter(r => r.contact_id !== row.contact_id));
     toast.success(fullName(row.contact) + ' removed from this event');
+  }
+
+  // Same snapshot logic the Accounts page uses: one randomly chosen active
+  // variant per step, frozen onto the assignment.
+  async function buildStepsSnapshot(templateId) {
+    const { data: steps } = await supabase.from('template_steps')
+      .select('*').eq('template_id', templateId).order('step_number');
+    const stepRows = steps || [];
+    const byStep = {};
+    if (stepRows.length) {
+      const { data: variants } = await supabase.from('template_step_variants')
+        .select('*').in('template_step_id', stepRows.map(s => s.id)).eq('is_active', true);
+      (variants || []).forEach(v => { (byStep[v.template_step_id] = byStep[v.template_step_id] || []).push(v); });
+    }
+    return stepRows.map(s => {
+      const vs = byStep[s.id] || [];
+      if (vs.length) {
+        const chosen = vs[Math.floor(Math.random() * vs.length)];
+        return { step_number: s.step_number, subject: chosen.subject, body: chosen.body, delay_days: s.delay_days, variant_label: chosen.label };
+      }
+      return { step_number: s.step_number, subject: s.subject, body: s.body, delay_days: s.delay_days };
+    });
+  }
+
+  // Pushes the ticked contacts into the follow-up queue: starts outreach on
+  // anyone not started yet, and makes every one of them due today in the
+  // phase chosen here. Someone already part-way through keeps their place.
+  async function queueSelected() {
+    const chosen = rows.filter(r => selected.has(r.contact_id));
+    if (chosen.length === 0) return;
+
+    const needsMailbox = chosen.some(r => !isStarted(r.contact) && !r.contact.sender_account_id);
+    if (needsMailbox && mailboxes.length === 0) {
+      toast.error('Register a mailbox under Mailboxes before starting outreach.');
+      return;
+    }
+    const mailbox = mailboxes.find(m => m.id === mailboxId) || mailboxes[0] || null;
+    const template = queueTrack === 'ai' ? null : templates.find(t => t.id === queueTrack);
+
+    setQueueing(true);
+    const now = new Date().toISOString();
+    let started = 0, requeued = 0, failed = 0;
+
+    for (const r of chosen) {
+      const c = r.contact;
+      try {
+        if (!isStarted(c)) {
+          let track = 'ai';
+          await supabase.from('template_assignments')
+            .update({ status: 'completed', completed_at: now })
+            .eq('contact_id', c.id).eq('status', 'active');
+          if (template) {
+            const { error: taErr } = await supabase.from('template_assignments').insert({
+              contact_id: c.id, template_id: template.id, template_name: template.name || '',
+              template_version: template.version || 1, steps: await buildStepsSnapshot(template.id),
+              current_step: 1, status: 'active', assigned_by: user.id,
+            });
+            // Never leave a contact reading 'templated' with no assignment behind it.
+            if (!taErr) track = 'templated';
+          }
+          const payload = { status: 'Fresh', next_followup: now, track };
+          if (!c.sender_account_id && mailbox) {
+            payload.sender_account_id = mailbox.id;
+            payload.sender_email = mailbox.email_address;
+          }
+          const { error: upErr } = await supabase.from('contacts').update(payload).eq('id', c.id);
+          if (upErr) throw upErr;
+          await supabase.from('activity_log').insert({
+            actor_id: user.id, contact_id: c.id,
+            activity_type: 'outreach_started', details: { started_from: 'event', event_id: id, track },
+          });
+          started += 1;
+        } else {
+          requeued += 1;
+        }
+
+        const ecPatch = { status: 'active', next_due_on: today(), completed_at: null };
+        if (queuePhase !== 'keep') { ecPatch.phase = queuePhase; ecPatch.phase_step = 0; }
+        const { error: ecErr } = await supabase.from('event_contacts')
+          .update(ecPatch).eq('event_id', id).eq('contact_id', c.id);
+        if (ecErr) throw ecErr;
+      } catch (e) {
+        failed += 1;
+        console.error(e);
+      }
+    }
+
+    setQueueing(false);
+    setSelected(new Set());
+    if (failed) toast.error(failed + ' of ' + chosen.length + " couldn't be added — see the console for why.");
+    const parts = [];
+    if (started) parts.push(started + ' started');
+    if (requeued) parts.push(requeued + ' already running, now due today');
+    if (parts.length) toast.success('Follow-up queue: ' + parts.join(' · '));
+    load();
   }
 
   async function openAdd() {
@@ -171,6 +299,8 @@ export default function EventDetail() {
     PHASES.forEach(p => { out[p.key] = rows.filter(r => r.phase === p.key).length; });
     return out;
   }, [rows]);
+
+  const allVisibleSelected = visible.length > 0 && visible.every(r => selected.has(r.contact_id));
 
   if (loading) {
     return <div style={{ padding: 40, textAlign: 'center', color: '#aaa', fontSize: 14 }}>Loading…</div>;
@@ -271,8 +401,70 @@ export default function EventDetail() {
         </div>
       )}
 
+      {/* Bulk bar — appears as soon as anything is ticked */}
+      {canManage && selected.size > 0 && (
+        <div style={{ ...card, padding: '10px 14px', marginBottom: 12, display: 'flex',
+                      gap: 10, alignItems: 'center', flexWrap: 'wrap',
+                      background: '#f8fafc', borderColor: '#cbd5e1' }}>
+          <span style={{ fontSize: 13, fontWeight: 600, color: '#0f172a' }}>
+            {selected.size} selected
+          </span>
+          <span style={muted}>Phase</span>
+          <select value={queuePhase} onChange={e => setQueuePhase(e.target.value)}
+                  style={{ ...selectStyle, padding: '6px 10px', fontSize: 12.5 }}>
+            <option value="keep">Keep current phase</option>
+            {PHASES.map(p => <option key={p.key} value={p.key}>{p.label}</option>)}
+          </select>
+          <span style={muted}>Emails</span>
+          <select value={queueTrack} onChange={e => setQueueTrack(e.target.value)}
+                  style={{ ...selectStyle, padding: '6px 10px', fontSize: 12.5 }}>
+            <option value="ai">AI drafts</option>
+            {templates.map(t => <option key={t.id} value={t.id}>Template: {t.name}</option>)}
+          </select>
+          {mailboxes.length > 1 && (
+            <>
+              <span style={muted}>Send from</span>
+              <select value={mailboxId} onChange={e => setMailboxId(e.target.value)}
+                      style={{ ...selectStyle, padding: '6px 10px', fontSize: 12.5 }}>
+                {mailboxes.map(m => <option key={m.id} value={m.id}>{m.email_address}</option>)}
+              </select>
+            </>
+          )}
+          <button onClick={queueSelected} disabled={queueing}
+                  style={{ padding: '7px 14px', borderRadius: 8, border: 'none',
+                           background: queueing ? '#93c5fd' : '#2563eb', color: '#fff',
+                           fontSize: 12.5, fontWeight: 600,
+                           cursor: queueing ? 'default' : 'pointer' }}>
+            {queueing ? 'Adding…' : 'Add to follow-up queue'}
+          </button>
+          <button onClick={() => setSelected(new Set())}
+                  style={{ padding: '7px 12px', borderRadius: 8, border: '1px solid #e0e0e0',
+                           background: '#fff', color: '#555', fontSize: 12.5, cursor: 'pointer' }}>
+            Clear
+          </button>
+          <span style={{ ...muted, flexBasis: '100%' }}>
+            Anyone already part-way through keeps their place and is simply made due today.
+          </span>
+        </div>
+      )}
+
       {/* Filter row, same shape as the contacts page */}
       <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginBottom: 12 }}>
+        {canManage && visible.length > 0 && (
+          <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12.5,
+                          color: '#6b7280', cursor: 'pointer' }}>
+            <input type="checkbox"
+                   checked={allVisibleSelected}
+                   onChange={() => setSelected(prev => {
+                     const next = new Set(prev);
+                     if (allVisibleSelected) visible.forEach(r => next.delete(r.contact_id));
+                     else visible.forEach(r => next.add(r.contact_id));
+                     return next;
+                   })}
+                   style={{ width: 15, height: 15, cursor: 'pointer' }} />
+            All
+          </label>
+        )}
         <input value={search} onChange={e => setSearch(e.target.value)}
                placeholder="Name, company, email…"
                style={{ padding: '7px 12px', borderRadius: 8, border: '1px solid #e5e7eb',
@@ -306,7 +498,19 @@ export default function EventDetail() {
           return (
             <div key={r.contact_id}
                  style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '11px 14px',
-                          borderTop: '0.5px solid #f0f0ee', opacity: busy === r.contact_id ? 0.5 : 1 }}>
+                          borderTop: '0.5px solid #f0f0ee', opacity: busy === r.contact_id ? 0.5 : 1,
+                          background: selected.has(r.contact_id) ? '#f8fafc' : 'transparent' }}>
+              {canManage && (
+                <input type="checkbox" checked={selected.has(r.contact_id)}
+                       onChange={() => setSelected(prev => {
+                         const next = new Set(prev);
+                         next.has(r.contact_id) ? next.delete(r.contact_id) : next.add(r.contact_id);
+                         return next;
+                       })}
+                       title="Select for the follow-up queue"
+                       style={{ width: 15, height: 15, cursor: 'pointer', flexShrink: 0 }} />
+              )}
+
               {c.linkedin_url
                 ? <a href={c.linkedin_url} target="_blank" rel="noopener noreferrer" title="Open LinkedIn profile"
                      style={{ flexShrink: 0, textDecoration: 'none', display: 'flex', alignItems: 'center',
@@ -333,6 +537,14 @@ export default function EventDetail() {
               {c.bounced && (
                 <span style={{ fontSize: 11, fontWeight: 700, padding: '3px 9px', borderRadius: 6,
                                background: '#fef3c7', color: '#b45309', flexShrink: 0 }}>Bounced</span>
+              )}
+
+              {!isStarted(c) && (
+                <span style={{ fontSize: 11, fontWeight: 600, padding: '3px 9px', borderRadius: 6,
+                               background: '#f1f5f9', color: '#64748b', flexShrink: 0 }}
+                      title="On the event, but outreach hasn’t been started yet">
+                  Not in queue
+                </span>
               )}
 
               <span style={{ fontSize: 11, color: '#9ca3af', flexShrink: 0, minWidth: 74, textAlign: 'right' }}>
