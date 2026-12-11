@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../context/AuthContext'; import { useTeamScope } from '../context/TeamScopeContext';
 import { toast } from 'sonner';
-import BulkSelectPopover from '../components/BulkSelectPopover'; import EventPhaseQueue from '../components/EventPhaseQueue';
+import BulkSelectPopover from '../components/BulkSelectPopover';
 
 const DEFAULT_CADENCE = { Fresh: 3, F1: 3, F2: 4, F3: 7, F4: 7 };
 const STATUS_CADENCE_KEY = { F1: 'Fresh', F2: 'F1', F3: 'F2', F4: 'F3', F5: 'F4' };
@@ -31,6 +31,14 @@ const RESPONSE_META = {
   prospect:       { bg: '#d1fae5', color: '#059669', label: 'Prospect' },
   not_interested: { bg: '#f1f5f9', color: '#475569', label: 'Not interested' },
 };
+// Events team: the queue is grouped by event phase instead of by timing.
+// Each one is a drop-down, and only contacts that are on an event appear here.
+const EVENT_PHASES = [
+  { key: 'pre',    label: 'Pre-event',    color: '#2563eb' },
+  { key: 'during', label: 'At the event', color: '#d97706' },
+  { key: 'post',   label: 'Post-event',   color: '#059669' },
+];
+
 const TIMING_GROUPS = [
   { key: 'overdue', label: 'Overdue',   color: '#dc2626' },
   { key: 'today',   label: 'Due Today', color: '#059669' },
@@ -97,6 +105,9 @@ function formatDateShort(d) {
 export default function FollowUps() {
   const { user, profile } = useAuth();
   const canViewAll = ['admin','sub-admin'].includes(profile?.role); const { teamScope } = useTeamScope();
+  const [eventContactIds, setEventContactIds] = useState(new Set());
+  const [eventPhaseById, setEventPhaseById] = useState({});
+  const [openPhases, setOpenPhases] = useState(()=>{ try{ return JSON.parse(localStorage.getItem('followups_phase_open')||'{}'); }catch{ return {}; } });
   const [viewAll, setViewAll] = useState(false); const [tierFilter, setTierFilter] = useState('P1');
   const [capWarnings, setCapWarnings] = useState([]); // [{ email, sentToday, cap }]
   const navigate = useNavigate();
@@ -237,6 +248,12 @@ export default function FollowUps() {
       rows=(fbRes.data||[]).filter(c=>c.status!=='Fresh'||(c.status==='Fresh'&&c.next_followup));
     }
     setContacts(rows||[]);
+    // Contacts that sit on an event — kept out of the lists below.
+    if(profile?.teamConfig?.features?.events===true){
+      const { data:ec } = await supabase.from('event_contacts').select('contact_id, phase, status').eq('status','active');
+      setEventContactIds(new Set((ec||[]).map(r=>r.contact_id)));
+      const byId={}; (ec||[]).forEach(r=>{ byId[r.contact_id]=r.phase; }); setEventPhaseById(byId);
+    }
     loadCapWarnings(rows||[]);
     const accMap={};
     (aRes.data||[]).forEach(a=>{accMap[a.id]=a;});
@@ -394,6 +411,15 @@ export default function FollowUps() {
       subject:draft?.subject||'', body:draft?.body||'', direction:'outbound', sent_at:now,
       source_type:emailSource.source_type, source_id:emailSource.source_id,
     });
+    // Events team: logging a send also moves the contact through its event
+    // phase, so the handover happens from the one button they already use.
+    if(profile?.teamConfig?.features?.events===true && eventContactIds.has(contact.id)){
+      const { data:ecRows } = await supabase.from('event_contacts').select('event_id').eq('contact_id',contact.id).eq('status','active');
+      for(const row of ecRows||[]){
+        const { error:advErr } = await supabase.rpc('advance_event_contact',{ p_event_id:row.event_id, p_contact_id:contact.id });
+        if(advErr) toast.error('Logged, but the event phase did not move: '+advErr.message);
+      }
+    }
     setDrafts(d=>{const nd={...d};delete nd[contact.id];return nd;});
     // The per-email custom instruction textarea is meant for this one send,
     // not every future stage for this contact -- clear it now so F3/F4/F5
@@ -634,8 +660,25 @@ export default function FollowUps() {
     });
   }
 
-  const filteredFresh=applyFilters(enrichedFresh);
-  const filteredActive=applyFilters(enriched);
+  // Events team: anyone on an event belongs in the phase sections above and
+  // nowhere else, so they come out of the standard queue. Without this the
+  // same person is listed twice on the one page.
+  const eventsEnabled=profile?.teamConfig?.features?.events===true;
+  const onAnEvent=c=>eventContactIds.has(c.id);
+  const notOnAnEvent=list=>eventsEnabled?list.filter(c=>!onAnEvent(c)):list;
+  const allFresh=applyFilters(enrichedFresh);
+  const allActive=applyFilters(enriched);
+  // Event contacts are listed under their phase and nowhere else, so they come
+  // out of the standard sections — otherwise the same person appears twice.
+  const filteredFresh=notOnAnEvent(allFresh);
+  const filteredActive=notOnAnEvent(allActive);
+  const phaseGroups=eventsEnabled?EVENT_PHASES.map(ph=>({
+    ...ph,
+    items:[...allFresh,...allActive].filter(c=>onAnEvent(c)&&eventPhaseById[c.id]===ph.key),
+  })):[];
+  function togglePhase(key){
+    setOpenPhases(prev=>{ const next={...prev,[key]:prev[key]===false}; try{ localStorage.setItem('followups_phase_open',JSON.stringify(next)); }catch{} return next; });
+  }
   const groups=TIMING_GROUPS.map(g=>{
     const items=filteredActive.filter(c=>c._bucket===g.key);
     items.sort((a,b)=>{if(a._hasDraft!==b._hasDraft) return a._hasDraft?-1:1; if(a._due&&b._due) return a._due-b._due; return 0;});
@@ -882,7 +925,7 @@ export default function FollowUps() {
       </div>
 
       {/* Content */}
-      <div style={{flex:1,overflowY:'auto',padding:'20px 24px'}}><EventPhaseQueue />
+      <div style={{flex:1,overflowY:'auto',padding:'20px 24px'}}>
         {loading?(
           <div style={{textAlign:'center',padding:'80px 20px',color:'#9ca3af'}}>Loading queue...</div>
         ):totalInQueue===0?(
@@ -899,6 +942,10 @@ export default function FollowUps() {
           </div>
         ):(
           <>
+            {phaseGroups.map(group=>(
+              <PhaseGroup key={group.key} group={group} open={openPhases[group.key]!==false}
+                          onToggle={()=>togglePhase(group.key)} {...sharedProps}/>
+            ))}
             {showFresh&&filteredFresh.length>0&&<FreshSection contacts={filteredFresh} {...sharedProps}/>}
             {(stageFilter==='all'||stageFilter!=='Fresh')&&activeGroups.map(group=>(
               <TimingGroup key={group.key} group={group} {...sharedProps}/>
@@ -927,6 +974,30 @@ function FreshSection({contacts,...props}){
       <div style={{display:'flex',flexDirection:'column',gap:7}}>
         {sorted.map(c=><ContactRow key={c.id} contact={c} {...props} isFresh/>)}
       </div>
+    </div>
+  );
+}
+
+// Same rows as the rest of the queue — only the heading differs, and it opens
+// and closes.
+function PhaseGroup({group,open,onToggle,...props}){
+  return(
+    <div style={{marginBottom:28}}>
+      <div onClick={onToggle} style={{display:'flex',alignItems:'center',gap:10,marginBottom:10,cursor:'pointer'}}>
+        <span style={{fontSize:10,color:'#9ca3af',width:10,display:'inline-block',transform:open?'rotate(90deg)':'none',transition:'transform 0.12s'}}>▶</span>
+        <span style={{fontSize:12,fontWeight:700,color:group.color,padding:'3px 14px',background:group.color+'18',borderRadius:20,flexShrink:0}}>
+          {group.label} · {group.items.length}
+        </span>
+        <div style={{flex:1,height:1,background:'#e5e7eb'}}/>
+      </div>
+      {open&&group.items.length===0&&(
+        <div style={{fontSize:12,color:'#9ca3af',padding:'2px 0 0 24px'}}>Nothing due in this phase.</div>
+      )}
+      {open&&group.items.length>0&&(
+        <div style={{display:'flex',flexDirection:'column',gap:7}}>
+          {group.items.map(c=><ContactRow key={c.id} contact={c} {...props}/>)}
+        </div>
+      )}
     </div>
   );
 }
