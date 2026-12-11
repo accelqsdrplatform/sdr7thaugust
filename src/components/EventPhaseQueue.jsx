@@ -34,6 +34,11 @@ export default function EventPhaseQueue() {
   const [settings, setSettings] = useState({}); // event_id -> resolved phase settings
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(null);
+  // The events team has no P1/P2 tiers — the event itself is how they slice
+  // their work, so this is the filter that sits in place of the tier control.
+  const [eventFilter, setEventFilter] = useState(() => {
+    try { return localStorage.getItem('event_queue_filter') || ''; } catch { return ''; }
+  });
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -96,7 +101,27 @@ export default function EventPhaseQueue() {
     );
   }
 
-  const total = rows.length;
+  function chooseEvent(id) {
+    setEventFilter(id);
+    try { id ? localStorage.setItem('event_queue_filter', id) : localStorage.removeItem('event_queue_filter'); } catch {}
+  }
+
+  // Every event this person has work on today, for the picker.
+  const eventOptions = [];
+  const seen = new Set();
+  for (const r of rows) {
+    if (r.events?.id && !seen.has(r.events.id)) {
+      seen.add(r.events.id);
+      eventOptions.push({ id: r.events.id, name: r.events.name || 'Event' });
+    }
+  }
+  eventOptions.sort((a, b) => a.name.localeCompare(b.name));
+
+  // A filter on an event that has nothing due today would silently hide
+  // everything, so fall back to showing all rather than an empty screen.
+  const activeFilter = eventOptions.some(e => e.id === eventFilter) ? eventFilter : '';
+  const shown = activeFilter ? rows.filter(r => r.event_id === activeFilter) : rows;
+  const total = shown.length;
 
   return (
     <div style={{ marginBottom: 24 }}>
@@ -105,17 +130,27 @@ export default function EventPhaseQueue() {
         <span style={{ fontSize: 12.5, color: '#999' }}>
           {loading ? 'loading…' : total === 0 ? 'nothing due today' : total + ' due today'}
         </span>
+        {eventOptions.length > 1 && (
+          <select value={activeFilter} onChange={e => chooseEvent(e.target.value)} title="Event"
+                  style={{ marginLeft: 'auto', padding: '3px 10px', borderRadius: 20,
+                           border: '1.5px solid #e0e0e0', fontSize: 11, fontWeight: 600,
+                           cursor: 'pointer', background: activeFilter ? '#111' : '#fff',
+                           color: activeFilter ? '#fff' : '#555' }}>
+            <option value="">All events</option>
+            {eventOptions.map(e => <option key={e.id} value={e.id}>{e.name}</option>)}
+          </select>
+        )}
       </div>
 
       {!loading && total === 0 && (
         <div style={{ background: '#fff', border: '0.5px solid #e8e8e4', borderRadius: 10,
                       padding: 16, fontSize: 13, color: '#777' }}>
-          Nothing due on your events today.
+          {activeFilter ? 'Nothing due on this event today.' : 'Nothing due on your events today.'}
         </div>
       )}
 
       {PHASES.map(p => {
-        const items = rows.filter(r => r.phase === p.key);
+        const items = shown.filter(r => r.phase === p.key);
         if (loading || items.length === 0) return null;
         return (
           <div key={p.key} style={{ background: '#fff', border: '0.5px solid #e8e8e4',
