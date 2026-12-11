@@ -1127,6 +1127,12 @@ function AccountDetail({ account, contacts, onUpdate, onContactStarted, navigate
   const [startMailboxId, setStartMailboxId] = useState('');
   const [pendingStartContact, setPendingStartContact] = useState(null);
   const [showTrackModal, setShowTrackModal] = useState(false);
+  // Events team only: starting a contact also places them on an event, in a
+  // phase the owner picks here. Everyone else never sees these.
+  const eventsEnabled = profile?.teamConfig?.features?.events === true;
+  const [eventList, setEventList] = useState([]);
+  const [startEventId, setStartEventId] = useState('');
+  const [startPhase, setStartPhase] = useState('pre');
   const [startTrack, setStartTrack] = useState('ai');
   const [startTemplateId, setStartTemplateId] = useState('');
   const [templateOptions, setTemplateOptions] = useState([]);
@@ -1455,6 +1461,18 @@ setSaving(false);
     if (withStats.length && !startMailboxId) setStartMailboxId(withStats[0].id);
   }
 
+  useEffect(() => {
+    if (!eventsEnabled) return;
+    (async () => {
+      // Row-level security limits this to the events this person runs.
+      const { data } = await supabase.from('events')
+        .select('id, name')
+        .order('starts_on', { ascending: true, nullsFirst: false });
+      setEventList(data || []);
+      if ((data || []).length === 1) setStartEventId(data[0].id);
+    })();
+  }, [eventsEnabled]);
+
   async function startContact(c) {
     if (!c.sender_account_id && myMailboxes.length === 0) {
       toast.error('Register a mailbox under Mailboxes before starting outreach.');
@@ -1555,6 +1573,24 @@ setSaving(false);
       actor_id: user.id, contact_id: c.id,
       activity_type: 'outreach_started', details: { started_from: 'accounts', track: effectiveTrack }
     });
+    // Events team: this is what puts the contact into the follow-up queue,
+    // in the phase chosen above and due straight away.
+    if (eventsEnabled && startEventId) {
+      const { error: evErr } = await supabase.from('event_contacts').upsert({
+        event_id: startEventId,
+        contact_id: c.id,
+        phase: startPhase,
+        phase_step: 0,
+        status: 'active',
+        next_due_on: new Date().toISOString().slice(0, 10),
+      }, { onConflict: 'event_id,contact_id' });
+      if (evErr) toast.error('Started, but adding to the event failed: ' + evErr.message);
+      else {
+        const label = { pre: 'Pre-event', during: 'At the event', post: 'Post-event' }[startPhase];
+        toast.success('Added to the follow-up queue under ' + label);
+      }
+    }
+
     setQualifying(null);
     setPendingStartContact(null);
     onUpdate();
@@ -2942,6 +2978,29 @@ if (r.employee_count_range && !data.employee_count) updates.employee_count = r.e
                 </select>
               )}
             </div>
+            {eventsEnabled && (
+              <div style={{ marginTop: 14, paddingTop: 14, borderTop: '1px solid #e2e8f0' }}>
+                <div style={{ fontWeight: 600, color: '#0f172a', fontSize: 14, marginBottom: 2 }}>Add to the follow-up queue</div>
+                <div style={{ fontSize: 12, color: '#64748b', marginBottom: 10 }}>
+                  Which event, and which phase they start in.
+                </div>
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+                  <select value={startEventId} onChange={e => setStartEventId(e.target.value)}
+                          style={{ width: '100%', padding: '8px 10px', borderRadius: 8, border: '1px solid #e2e8f0', fontSize: 13 }}>
+                    <option value="">No event</option>
+                    {eventList.map(ev => <option key={ev.id} value={ev.id}>{ev.name}</option>)}
+                  </select>
+                  <select value={startPhase} onChange={e => setStartPhase(e.target.value)} disabled={!startEventId}
+                          style={{ width: '100%', padding: '8px 10px', borderRadius: 8, border: '1px solid #e2e8f0',
+                                   fontSize: 13, opacity: startEventId ? 1 : 0.5 }}>
+                    <option value="pre">Pre-event</option>
+                    <option value="during">At the event</option>
+                    <option value="post">Post-event</option>
+                  </select>
+                </div>
+              </div>
+            )}
+
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, marginTop: 20 }}>
               <button onClick={() => setShowTrackModal(false)} style={{ padding: '8px 16px', borderRadius: 8, border: '1px solid #e2e8f0', background: '#fff', color: '#0f172a', cursor: 'pointer', fontSize: 13 }}>Cancel</button>
               <button

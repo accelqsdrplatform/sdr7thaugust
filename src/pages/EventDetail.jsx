@@ -54,9 +54,6 @@ export default function EventDetail() {
   const [accounts, setAccounts] = useState([]); // accounts already on the event
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(null);     // contact_id currently being saved
-  const [picker, setPicker] = useState(false);
-  const [pickable, setPickable] = useState([]);
-  const [pickQuery, setPickQuery] = useState('');
 
   const canManage = profile?.role === 'admin' || profile?.role === 'sub-admin'
     || (!!event?.owner_id && event.owner_id === user?.id);
@@ -133,29 +130,6 @@ export default function EventDetail() {
     toast.success(updated.status === 'done'
       ? 'Sequence finished for this contact'
       : 'Logged — next one due ' + fmtDate(updated.next_due_on));
-  }
-
-  async function openPicker() {
-    setPicker(true);
-    const { data } = await supabase.from('accounts')
-      .select('id, name, website')
-      .order('name')
-      .limit(300);
-    const already = new Set(accounts.map(a => a.id));
-    setPickable((data || []).filter(a => !already.has(a.id)));
-  }
-
-  // Linking the account is all the page has to do: the database pulls that
-  // account's contacts onto the event, and keeps doing it for contacts added
-  // later by any route — CSV import, Apollo, a list, or by hand.
-  async function addAccount(account) {
-    const { error } = await supabase.from('event_accounts')
-      .insert({ event_id: id, account_id: account.id });
-    if (error && !String(error.message).includes('duplicate')) { toast.error(error.message); return; }
-
-    toast.success(account.name + ' added — its contacts are on the event');
-    setPickable(prev => prev.filter(a => a.id !== account.id));
-    load();
   }
 
   // Taking an account off the event takes its contacts with it, so the queue
@@ -247,14 +221,6 @@ export default function EventDetail() {
             {' · '}{accounts.length} account{accounts.length === 1 ? '' : 's'}
           </div>
         </div>
-        {canManage && (
-          <button onClick={picker ? () => setPicker(false) : openPicker}
-                  style={{ padding: '8px 14px', borderRadius: 8, border: '1px solid #e0e0e0',
-                           background: picker ? '#fff' : '#111', color: picker ? '#555' : '#fff',
-                           fontSize: 13, cursor: 'pointer' }}>
-            {picker ? 'Close' : 'Add accounts'}
-          </button>
-        )}
       </div>
 
       {settings && (
@@ -271,40 +237,6 @@ export default function EventDetail() {
         </div>
       )}
 
-      {picker && canManage && (
-        <div style={{ ...card, padding: 14, marginBottom: 16 }}>
-          <input
-            value={pickQuery}
-            onChange={e => setPickQuery(e.target.value)}
-            placeholder="Search accounts…"
-            style={{ width: '100%', padding: '8px 10px', borderRadius: 8, border: '1px solid #e0e0e0',
-                     fontSize: 13, boxSizing: 'border-box', marginBottom: 6 }}
-          />
-          <div style={{ ...muted, marginBottom: 10 }}>
-            Contacts follow their account automatically — anyone added to one of these
-            accounts later, however you add them, joins this event too.
-          </div>
-          <div style={{ maxHeight: 260, overflowY: 'auto' }}>
-            {pickable
-              .filter(a => !pickQuery || (a.name || '').toLowerCase().includes(pickQuery.toLowerCase()))
-              .slice(0, 50)
-              .map(a => (
-                <div key={a.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center',
-                                         padding: '8px 0', borderTop: '0.5px solid #f0f0ee' }}>
-                  <div>
-                    <div style={{ fontSize: 13, color: '#111' }}>{a.name}</div>
-                    {a.website && <div style={{ fontSize: 11.5, color: '#999' }}>{a.website}</div>}
-                  </div>
-                  <button onClick={() => addAccount(a)}
-                          style={{ padding: '5px 12px', borderRadius: 7, border: '1px solid #e0e0e0',
-                                   background: '#fff', fontSize: 12.5, cursor: 'pointer' }}>Add</button>
-                </div>
-              ))}
-            {pickable.length === 0 && <div style={muted}>Every account you can see is already on this event.</div>}
-          </div>
-        </div>
-      )}
-
       {accounts.length > 0 && (
         <div style={{ ...card, marginBottom: 16 }}>
           <div style={{ padding: '12px 14px' }}>
@@ -312,7 +244,7 @@ export default function EventDetail() {
               Accounts on this event <span style={{ color: '#aaa', fontWeight: 500 }}>{accounts.length}</span>
             </div>
             <div style={{ ...muted, marginTop: 2 }}>
-              Their contacts are worked in the phases below.
+              Added by starting a contact from the account. Removing an account here takes its contacts off the event.
             </div>
           </div>
           {accounts.map(a => (
