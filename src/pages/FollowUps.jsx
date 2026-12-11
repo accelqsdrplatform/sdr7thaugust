@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../context/AuthContext'; import { useTeamScope } from '../context/TeamScopeContext';
 import { toast } from 'sonner';
-import BulkSelectPopover from '../components/BulkSelectPopover';
+import BulkSelectPopover from '../components/BulkSelectPopover'; import EventPhaseQueue from '../components/EventPhaseQueue';
 
 const DEFAULT_CADENCE = { Fresh: 3, F1: 3, F2: 4, F3: 7, F4: 7 };
 const STATUS_CADENCE_KEY = { F1: 'Fresh', F2: 'F1', F3: 'F2', F4: 'F3', F5: 'F4' };
@@ -882,7 +882,7 @@ export default function FollowUps() {
       </div>
 
       {/* Content */}
-      <div style={{flex:1,overflowY:'auto',padding:'20px 24px'}}>
+      <div style={{flex:1,overflowY:'auto',padding:'20px 24px'}}><EventPhaseQueue />
         {loading?(
           <div style={{textAlign:'center',padding:'80px 20px',color:'#9ca3af'}}>Loading queue...</div>
         ):totalInQueue===0?(
