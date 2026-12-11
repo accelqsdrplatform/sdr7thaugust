@@ -250,17 +250,32 @@ export default function FollowUps() {
       const fbRes=await fb.in('status',ALL_STAGES).or('bounced.is.null,bounced.eq.false').order('last_contacted',{ascending:false,nullsFirst:false}).limit(QUEUE_LIMIT);
       rows=(fbRes.data||[]).filter(c=>c.status!=='Fresh'||(c.status==='Fresh'&&c.next_followup));
     }
-    setContacts(rows||[]);
-    // Contacts that sit on an event — kept out of the lists below.
+    // Contacts that sit on an event. Being on an event is itself a reason to
+    // be in the queue, so these are fetched whether or not they carry a
+    // follow-up date — otherwise someone added to a phase is simply invisible.
     if(profile?.teamConfig?.features?.events===true){
       const { data:ec } = await supabase.from('event_contacts').select('contact_id, event_id, phase, status').eq('status','active');
-      setEventContactIds(new Set((ec||[]).map(r=>r.contact_id)));
+      const evIds=[...new Set((ec||[]).map(r=>r.contact_id))];
+      const have=new Set((rows||[]).map(c=>c.id));
+      const missing=evIds.filter(id=>!have.has(id));
+      if(missing.length){
+        const extra=[];
+        for(let i=0;i<missing.length;i+=200){
+          const { data:more } = await supabase.from('contacts').select('*')
+            .in('id',missing.slice(i,i+200))
+            .or('bounced.is.null,bounced.eq.false');
+          if(more) extra.push(...more);
+        }
+        rows=[...(rows||[]),...extra];
+      }
+      setEventContactIds(new Set(evIds));
       const byId={}, evById={};
       (ec||[]).forEach(r=>{ byId[r.contact_id]=r.phase; evById[r.contact_id]=r.event_id; });
       setEventPhaseById(byId); setEventById(evById);
       const { data:evs } = await supabase.from('events').select('id, name').order('starts_on',{ascending:true,nullsFirst:false});
       setEventList(evs||[]);
     }
+    setContacts(rows||[]);
     loadCapWarnings(rows||[]);
     const accMap={};
     (aRes.data||[]).forEach(a=>{accMap[a.id]=a;});
