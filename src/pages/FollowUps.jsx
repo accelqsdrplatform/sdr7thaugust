@@ -253,7 +253,7 @@ export default function FollowUps() {
     // Contacts that sit on an event. Being on an event is itself a reason to
     // be in the queue, so these are fetched whether or not they carry a
     // follow-up date — otherwise someone added to a phase is simply invisible.
-    if(profile?.teamConfig?.features?.events===true){
+    {
       const { data:ec } = await supabase.from('event_contacts').select('contact_id, event_id, phase, status').eq('status','active');
       const evIds=[...new Set((ec||[]).map(r=>r.contact_id))];
       const have=new Set((rows||[]).map(c=>c.id));
@@ -435,7 +435,7 @@ export default function FollowUps() {
     });
     // Events team: logging a send also moves the contact through its event
     // phase, so the handover happens from the one button they already use.
-    if(profile?.teamConfig?.features?.events===true && eventContactIds.has(contact.id)){
+    if(eventContactIds.has(contact.id)){
       const { data:ecRows } = await supabase.from('event_contacts').select('event_id').eq('contact_id',contact.id).eq('status','active');
       for(const row of ecRows||[]){
         const { error:advErr } = await supabase.rpc('advance_event_contact',{ p_event_id:row.event_id, p_contact_id:contact.id });
@@ -683,7 +683,8 @@ export default function FollowUps() {
   }
 
   const activeEventFilter=eventList.some(e=>e.id===eventFilter)?eventFilter:'';
-  const eventsEnabled=profile?.teamConfig?.features?.events===true;
+  const eventsEnabled=profile?.teamConfig?.features?.events===true
+    ||eventList.length>0||eventContactIds.size>0;
   // The event and phase dropdowns narrow the ordinary queue rather than
   // splitting it up: pick a phase and you see those contacts, in the usual
   // sections, in the usual rows.
