@@ -46,7 +46,28 @@ style={{ padding: '4px 8px', borderRadius: 6, border: '1px solid #e0e0e0', fontS
 );
 }
 
-export default function AppShell() { const { profile } = useAuth(); const { pathname } = useLocation(); const hiddenNav = profile?.teamConfig?.nav?.hidden || []; const isHidden = hiddenNav.some(p => p && p !== '/' && (pathname === p || pathname.startsWith(p + '/'))); if (isHidden) return <Navigate to="/" replace />;
+// Pages that belong to a team capability rather than to everyone. The nav
+// already hides them, but the route has to be shut too — otherwise typing the
+// URL lands on a page that isn't meant for that team. Admins keep access,
+// since they manage every team.
+const CAPABILITY_ROUTES = [
+  { path: '/events', feature: 'events' },
+];
+
+export default function AppShell() {
+  const { profile } = useAuth();
+  const { pathname } = useLocation();
+
+  const matches = (p) => p && p !== '/' && (pathname === p || pathname.startsWith(p + '/'));
+
+  const hiddenNav = profile?.teamConfig?.nav?.hidden || [];
+  if (hiddenNav.some(matches)) return <Navigate to="/" replace />;
+
+  const features = profile?.teamConfig?.features || {};
+  const blocked = profile?.role !== 'admin'
+    && CAPABILITY_ROUTES.some(r => matches(r.path) && features[r.feature] !== true);
+  if (blocked) return <Navigate to="/" replace />;
+
 return (
 <TeamScopeProvider>
 <div style={{ display: 'flex', height: '100vh', overflow: 'hidden', background: '#f5f5f3' }}>
