@@ -158,6 +158,28 @@ export default function EventDetail() {
     load();
   }
 
+  // Taking an account off the event takes its contacts with it, so the queue
+  // stops showing people from a company that is no longer in scope. The
+  // records themselves are untouched — this only unlinks them from the event.
+  async function removeAccount(account) {
+    if (!window.confirm('Remove ' + account.name + ' from this event? Its contacts come off the event too. Nothing is deleted.')) return;
+    const { data, error } = await supabase.rpc('remove_event_account', {
+      p_event_id: id, p_account_id: account.id,
+    });
+    if (error) { toast.error(error.message); return; }
+    toast.success(account.name + ' removed' + (data ? ' with ' + data + ' contact' + (data === 1 ? '' : 's') : ''));
+    load();
+  }
+
+  // One person off the event, leaving the rest of their account in place.
+  async function removeContact(row) {
+    const { error } = await supabase.from('event_contacts')
+      .delete().eq('event_id', id).eq('contact_id', row.contact_id);
+    if (error) { toast.error(error.message); return; }
+    setRows(prev => prev.filter(r => r.contact_id !== row.contact_id));
+    toast.success(fullName(row.contact) + ' removed from this event');
+  }
+
   if (loading) {
     return <div style={{ padding: 40, textAlign: 'center', color: '#aaa', fontSize: 14 }}>Loading…</div>;
   }
@@ -186,6 +208,13 @@ export default function EventDetail() {
         <div style={{ display: 'flex', alignItems: 'center', gap: 14, flexShrink: 0 }}>
           <PhaseBadge phase={r.phase} step={r.phase_step} total={total} />
           {action}
+          {canManage && (
+            <button onClick={() => removeContact(r)} title="Remove from this event"
+                    style={{ border: 'none', background: 'transparent', color: '#b0b0b0',
+                             fontSize: 15, lineHeight: 1, cursor: 'pointer', padding: '2px 4px' }}>
+              ×
+            </button>
+          )}
         </div>
       </div>
     );
@@ -273,6 +302,36 @@ export default function EventDetail() {
               ))}
             {pickable.length === 0 && <div style={muted}>Every account you can see is already on this event.</div>}
           </div>
+        </div>
+      )}
+
+      {accounts.length > 0 && (
+        <div style={{ ...card, marginBottom: 16 }}>
+          <div style={{ padding: '12px 14px' }}>
+            <div style={{ fontSize: 13.5, fontWeight: 600, color: '#111' }}>
+              Accounts on this event <span style={{ color: '#aaa', fontWeight: 500 }}>{accounts.length}</span>
+            </div>
+            <div style={{ ...muted, marginTop: 2 }}>
+              Their contacts are worked in the phases below.
+            </div>
+          </div>
+          {accounts.map(a => (
+            <div key={a.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+                                     gap: 16, padding: '9px 14px', borderTop: '0.5px solid #f0f0ee' }}>
+              <div style={{ minWidth: 0 }}>
+                <div style={{ fontSize: 13, color: '#111' }}>{a.name}</div>
+                {a.website && <div style={{ fontSize: 11.5, color: '#999' }}>{a.website}</div>}
+              </div>
+              {canManage && (
+                <button onClick={() => removeAccount(a)}
+                        style={{ padding: '4px 10px', borderRadius: 7, border: '1px solid #e8e8e4',
+                                 background: '#fff', color: '#b45309', fontSize: 12, cursor: 'pointer',
+                                 flexShrink: 0 }}>
+                  Remove
+                </button>
+              )}
+            </div>
+          ))}
         </div>
       )}
 
