@@ -21,6 +21,21 @@ const PHASES = [
 
 const todayStr = () => new Date().toISOString().slice(0, 10);
 
+// Rows are drawn the same way as the standard follow-up queue — same avatar
+// palette, same initials, same name-over-title layout — so the event sections
+// read as part of that page rather than a second style bolted on.
+const AVATAR_PALETTE = ['#2563eb','#7c3aed','#059669','#d97706','#0891b2','#9333ea','#dc2626'];
+
+function getInitials(name) {
+  return (name || '').split(/\s+/).slice(0, 2).map(w => w[0]).join('').toUpperCase() || '?';
+}
+
+function avatarColor(str) {
+  let h = 0;
+  for (let i = 0; i < (str || '').length; i++) h = ((h << 5) - h) + str.charCodeAt(i);
+  return AVATAR_PALETTE[Math.abs(h) % AVATAR_PALETTE.length];
+}
+
 function fullName(c) {
   const n = [c?.first_name, c?.last_name].filter(Boolean).join(' ').trim();
   return n || c?.email || 'Unnamed contact';
@@ -62,7 +77,7 @@ export default function EventPhaseQueue() {
     // the whole team for an admin, so no owner filter is needed here.
     const { data, error } = await supabase
       .from('event_contacts')
-      .select('event_id, contact_id, phase, phase_step, next_due_on, events(id, name, starts_on, ends_on), contacts(id, first_name, last_name, email, title, company, bounced)')
+      .select('event_id, contact_id, phase, phase_step, next_due_on, events(id, name, starts_on, ends_on), contacts(id, first_name, last_name, email, title, company, linkedin_url, bounced)')
       .eq('status', 'active')
       .or('next_due_on.is.null,next_due_on.lte.' + t);
 
@@ -189,31 +204,55 @@ export default function EventPhaseQueue() {
               const c = r.contacts || {};
               const count = settings[r.event_id]?.[p.key]?.count;
               const step = Number.isFinite(count) ? Math.min(r.phase_step + 1, count) + ' of ' + count : null;
+              const name = fullName(c);
               return (
                 <div key={r.event_id + ':' + r.contact_id}
-                     style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-                              gap: 16, padding: '10px 14px', borderTop: '0.5px solid #f6f6f4' }}>
-                  <div style={{ minWidth: 0 }}>
-                    <div style={{ fontSize: 13.5, color: '#111', fontWeight: 500 }}>{fullName(c)}</div>
-                    <div style={{ fontSize: 12.5, color: '#777', marginTop: 2 }}>
-                      {[c.title, c.company, c.email].filter(Boolean).join(' · ') || 'No details on file'}
+                     style={{ display: 'flex', alignItems: 'center', gap: 10,
+                              padding: '11px 14px', borderTop: '0.5px solid #f6f6f4' }}>
+                  {c.linkedin_url && (
+                    <a href={c.linkedin_url} target="_blank" rel="noopener noreferrer"
+                       title="Open LinkedIn profile"
+                       style={{ flexShrink: 0, textDecoration: 'none', display: 'flex',
+                                alignItems: 'center', justifyContent: 'center', width: 18, height: 18,
+                                borderRadius: 4, background: '#0a66c2', color: '#fff',
+                                fontSize: 9, fontWeight: 700 }}>in</a>
+                  )}
+                  <div style={{ width: 36, height: 36, borderRadius: '50%', background: avatarColor(name),
+                                color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center',
+                                fontSize: 12, fontWeight: 700, flexShrink: 0, userSelect: 'none' }}>
+                    {getInitials(name)}
+                  </div>
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div style={{ fontSize: 13, fontWeight: 600, color: '#111',
+                                  whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                      {name}
+                    </div>
+                    <div style={{ fontSize: 11, color: '#6b7280', marginTop: 1,
+                                  whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                      {c.title ? c.title + ' · ' : ''}{c.company || '—'}
                     </div>
                   </div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 14, flexShrink: 0 }}>
-                    {step && <span style={{ fontSize: 11.5, color: '#888' }}>Email {step}</span>}
-                    <Link to={'/events/' + r.event_id}
-                          style={{ fontSize: 12, color: '#777', textDecoration: 'none', maxWidth: 160,
-                                   overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                      {r.events?.name || 'Event'}
-                    </Link>
-                    <button onClick={() => markSent(r)} disabled={busy === r.contact_id}
-                            style={{ padding: '6px 13px', borderRadius: 7, border: 'none', background: '#111',
-                                     color: '#fff', fontSize: 12.5,
-                                     cursor: busy === r.contact_id ? 'default' : 'pointer',
-                                     opacity: busy === r.contact_id ? 0.6 : 1 }}>
-                      {busy === r.contact_id ? 'Saving…' : 'Mark sent'}
-                    </button>
-                  </div>
+                  {step && (
+                    <span style={{ fontSize: 11, fontWeight: 700, padding: '3px 9px', borderRadius: 6,
+                                   background: p.color + '18', color: p.color, flexShrink: 0,
+                                   whiteSpace: 'nowrap' }}>
+                      Email {step}
+                    </span>
+                  )}
+                  <Link to={'/events/' + r.event_id}
+                        style={{ fontSize: 11, padding: '2px 8px', borderRadius: 6, background: '#f1f5f9',
+                                 color: '#475569', fontWeight: 500, flexShrink: 0, textDecoration: 'none',
+                                 maxWidth: 150, overflow: 'hidden', textOverflow: 'ellipsis',
+                                 whiteSpace: 'nowrap' }}>
+                    {r.events?.name || 'Event'}
+                  </Link>
+                  <button onClick={() => markSent(r)} disabled={busy === r.contact_id}
+                          style={{ padding: '6px 13px', borderRadius: 7, border: 'none', background: '#111',
+                                   color: '#fff', fontSize: 12.5, flexShrink: 0,
+                                   cursor: busy === r.contact_id ? 'default' : 'pointer',
+                                   opacity: busy === r.contact_id ? 0.6 : 1 }}>
+                    {busy === r.contact_id ? 'Saving…' : 'Mark sent'}
+                  </button>
                 </div>
               );
             })}
