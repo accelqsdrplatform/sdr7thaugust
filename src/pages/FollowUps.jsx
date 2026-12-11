@@ -110,7 +110,7 @@ export default function FollowUps() {
   const [eventById, setEventById] = useState({});
   const [eventList, setEventList] = useState([]);
   const [eventFilter, setEventFilter] = useState(()=>{ try{ return localStorage.getItem('followups_event_filter')||''; }catch{ return ''; } });
-  const [openPhases, setOpenPhases] = useState(()=>{ try{ return JSON.parse(localStorage.getItem('followups_phase_open')||'{}'); }catch{ return {}; } });
+  const [phaseFilter, setPhaseFilter] = useState(()=>{ try{ return localStorage.getItem('followups_phase_filter')||''; }catch{ return ''; } });
   const [viewAll, setViewAll] = useState(false); const [tierFilter, setTierFilter] = useState('P1');
   const [capWarnings, setCapWarnings] = useState([]); // [{ email, sentToday, cap }]
   const navigate = useNavigate();
@@ -682,27 +682,21 @@ export default function FollowUps() {
     });
   }
 
-  // Events team: anyone on an event belongs in the phase sections above and
-  // nowhere else, so they come out of the standard queue. Without this the
-  // same person is listed twice on the one page.
-  const eventsEnabled=profile?.teamConfig?.features?.events===true;
-  const onAnEvent=c=>eventContactIds.has(c.id);
-  const notOnAnEvent=list=>eventsEnabled?list.filter(c=>!onAnEvent(c)):list;
-  const allFresh=applyFilters(enrichedFresh);
-  const allActive=applyFilters(enriched);
-  // Event contacts are listed under their phase and nowhere else, so they come
-  // out of the standard sections — otherwise the same person appears twice.
-  const filteredFresh=notOnAnEvent(allFresh);
-  const filteredActive=notOnAnEvent(allActive);
   const activeEventFilter=eventList.some(e=>e.id===eventFilter)?eventFilter:'';
-  const phaseGroups=eventsEnabled?EVENT_PHASES.map(ph=>({
-    ...ph,
-    items:[...allFresh,...allActive].filter(c=>onAnEvent(c)&&eventPhaseById[c.id]===ph.key
-      &&(!activeEventFilter||eventById[c.id]===activeEventFilter)),
-  })):[];
-  function togglePhase(key){
-    setOpenPhases(prev=>{ const next={...prev,[key]:prev[key]===false}; try{ localStorage.setItem('followups_phase_open',JSON.stringify(next)); }catch{} return next; });
-  }
+  const eventsEnabled=profile?.teamConfig?.features?.events===true;
+  // The event and phase dropdowns narrow the ordinary queue rather than
+  // splitting it up: pick a phase and you see those contacts, in the usual
+  // sections, in the usual rows.
+  const byEventAndPhase=list=>{
+    if(!eventsEnabled) return list;
+    return list.filter(c=>{
+      if(activeEventFilter&&eventById[c.id]!==activeEventFilter) return false;
+      if(phaseFilter&&eventPhaseById[c.id]!==phaseFilter) return false;
+      return true;
+    });
+  };
+  const filteredFresh=byEventAndPhase(applyFilters(enrichedFresh));
+  const filteredActive=byEventAndPhase(applyFilters(enriched));
   const groups=TIMING_GROUPS.map(g=>{
     const items=filteredActive.filter(c=>c._bucket===g.key);
     items.sort((a,b)=>{if(a._hasDraft!==b._hasDraft) return a._hasDraft?-1:1; if(a._due&&b._due) return a._due-b._due; return 0;});
@@ -892,6 +886,12 @@ export default function FollowUps() {
                 <option value="">All events</option>
                 {eventList.map(ev=><option key={ev.id} value={ev.id}>{ev.name}</option>)}
               </select>
+              <select value={phaseFilter}
+                onChange={e=>{ const v=e.target.value; setPhaseFilter(v); try{ v?localStorage.setItem('followups_phase_filter',v):localStorage.removeItem('followups_phase_filter'); }catch{} }}
+                style={{padding:'5px 10px',borderRadius:8,border:'1px solid #e5e7eb',fontSize:12,fontWeight:600,cursor:'pointer',background:phaseFilter?'#111':'#fff',color:phaseFilter?'#fff':'#374151'}}>
+                <option value="">All phases</option>
+                {EVENT_PHASES.map(ph=><option key={ph.key} value={ph.key}>{ph.label}</option>)}
+              </select>
             </div>
           )}
           <input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Name, company, email..."
@@ -977,10 +977,6 @@ export default function FollowUps() {
           </div>
         ):(
           <>
-            {phaseGroups.map(group=>(
-              <PhaseGroup key={group.key} group={group} open={openPhases[group.key]!==false}
-                          onToggle={()=>togglePhase(group.key)} {...sharedProps}/>
-            ))}
             {showFresh&&filteredFresh.length>0&&<FreshSection contacts={filteredFresh} {...sharedProps}/>}
             {(stageFilter==='all'||stageFilter!=='Fresh')&&activeGroups.map(group=>(
               <TimingGroup key={group.key} group={group} {...sharedProps}/>
@@ -1009,30 +1005,6 @@ function FreshSection({contacts,...props}){
       <div style={{display:'flex',flexDirection:'column',gap:7}}>
         {sorted.map(c=><ContactRow key={c.id} contact={c} {...props} isFresh/>)}
       </div>
-    </div>
-  );
-}
-
-// Same rows as the rest of the queue — only the heading differs, and it opens
-// and closes.
-function PhaseGroup({group,open,onToggle,...props}){
-  return(
-    <div style={{marginBottom:28}}>
-      <div onClick={onToggle} style={{display:'flex',alignItems:'center',gap:10,marginBottom:10,cursor:'pointer'}}>
-        <span style={{fontSize:10,color:'#9ca3af',width:10,display:'inline-block',transform:open?'rotate(90deg)':'none',transition:'transform 0.12s'}}>▶</span>
-        <span style={{fontSize:12,fontWeight:700,color:group.color,padding:'3px 14px',background:group.color+'18',borderRadius:20,flexShrink:0}}>
-          {group.label} · {group.items.length}
-        </span>
-        <div style={{flex:1,height:1,background:'#e5e7eb'}}/>
-      </div>
-      {open&&group.items.length===0&&(
-        <div style={{fontSize:12,color:'#9ca3af',padding:'2px 0 0 24px'}}>Nothing due in this phase.</div>
-      )}
-      {open&&group.items.length>0&&(
-        <div style={{display:'flex',flexDirection:'column',gap:7}}>
-          {group.items.map(c=><ContactRow key={c.id} contact={c} {...props}/>)}
-        </div>
-      )}
     </div>
   );
 }
