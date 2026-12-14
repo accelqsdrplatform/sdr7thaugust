@@ -253,7 +253,7 @@ export default function Accounts() {
   const [uploadMode, setUploadMode] = useState('update');
   const [uploading, setUploading] = useState(false);
   const [uploadResult, setUploadResult] = useState(null);
-  const [uploadNoDomain, setUploadNoDomain] = useState([]);
+  const [uploadRejects, setUploadRejects] = useState([]);
   const [uploadError, setUploadError] = useState('');
   const [newAcct, setNewAcct] = useState({ name: '', website: '', industry: '', country: '', linkedin_url: '', revenue_millions: '' });
   const [adding, setAdding] = useState(false);
@@ -604,29 +604,74 @@ export default function Accounts() {
           if (aliases.includes(n)) { colToField[i] = field; break; }
         }
       });
-      if (!Object.values(colToField).includes('name')) {
-        setUploadError('Couldn\u2019t find a company-name column. Name it "Company" or "Name".');
-        setUploadRows([]); return;
+      const mapped = Object.values(colToField);
+      // Say which column is missing AND what to call it, so the file can be
+      // fixed without guessing.
+      const missingCols = [];
+      if (!mapped.includes('name'))    missingCols.push('Company \u2014 name the column "Company" or "Name"');
+      if (!mapped.includes('website')) missingCols.push('Website \u2014 name the column "Website" or "Domain". This is what duplicates are matched on');
+      if (!mapped.includes('country')) missingCols.push('Country \u2014 name the column "Country", "HQ Country" or "Headquarters". This is what decides whose territory the account goes to');
+      if (missingCols.length) {
+        setUploadError(
+          'This file is missing ' + (missingCols.length === 1 ? 'a required column' : missingCols.length + ' required columns') + ':\n\n'
+          + missingCols.map(m => '\u2022 ' + m).join('\n')
+          + '\n\nThe column headings we found were: ' + headers.filter(Boolean).join(', ')
+          + '.\n\nAdd the missing column(s) and upload again, or download the sample CSV to copy the exact headings.'
+        );
+        setUploadRows([]); setUploadRejects([]); return;
       }
-      if (!Object.values(colToField).includes('website')) {
-        setUploadError('Couldn\u2019t find a website column. Name it "Website" or "Domain" \u2014 it\u2019s what duplicates are matched on.');
-        setUploadRows([]); setUploadNoDomain([]); return;
-      }
-      const parsed = rows.map(r => {
-        const o = {};
+
+      // Row 1 is the header, so the first data row is row 2 in the file - the
+      // same number the rep sees in Excel.
+      const parsed = rows.map((r, i) => {
+        const o = { _row: i + 2 };
         Object.entries(colToField).forEach(([ci, f]) => {
           const v = (r[parseInt(ci)] || '').trim().replace(/^"|"$/g, '');
           if (v) o[f] = v;
         });
         return o;
-      }).filter(o => o.name);
-      // Without a domain there is nothing reliable to match on, so those rows
-      // are held back rather than quietly becoming tomorrow's duplicates.
-      setUploadRows(parsed.filter(o => o.website));
-      setUploadNoDomain(parsed.filter(o => !o.website).map(o => o.name));
-      if (!parsed.length) setUploadError('No rows with a company name in that file.');
+      }).filter(o => Object.keys(o).length > 1);
+
+      // Each rejected row carries the reason and the fix, in the rep's words.
+      const rejects = [];
+      const good = [];
+      parsed.forEach(o => {
+        if (!o.name) {
+          rejects.push({ row: o._row, name: '(blank)', why: 'No company name',
+            fix: 'Type the company name in the Company column, or delete this row if it is empty.' });
+        } else if (!o.website) {
+          rejects.push({ row: o._row, name: o.name, why: 'No website',
+            fix: 'Add the company\u2019s domain in the Website column, for example ' + String(o.name).toLowerCase().replace(/[^a-z0-9]/g, '') + '.com' });
+        } else if (!o.country) {
+          rejects.push({ row: o._row, name: o.name, why: 'No headquarters country',
+            fix: 'Add the country of the company\u2019s head office in the Country column, for example United States.' });
+        } else {
+          good.push(o);
+        }
+      });
+
+      setUploadRows(good);
+      setUploadRejects(rejects);
+      if (!good.length) {
+        setUploadError(parsed.length
+          ? 'None of the ' + parsed.length + ' rows in this file can be imported yet \u2014 see the list below for what each one needs.'
+          : 'That file has a header row but no data rows under it.');
+      }
     };
     reader.readAsText(file);
+  }
+
+  // The rejected rows, with the reason and the fix, so the rep can repair the
+  // file without reading an error message back into it by hand.
+  function downloadRejects() {
+    const esc = (v) => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
+    const csv = ['Row in your file,Company,Why it was not imported,What to change']
+      .concat(uploadRejects.map(r => [r.row, esc(r.name), esc(r.why), esc(r.fix)].join(',')))
+      .join('\n');
+    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' }));
+    const a = document.createElement('a');
+    a.href = url; a.download = 'rows-to-fix.csv'; a.click();
+    URL.revokeObjectURL(url);
   }
 
   function downloadSampleCsv() {
@@ -650,25 +695,52 @@ export default function Accounts() {
     URL.revokeObjectURL(url);
   }
 
+  // The importer's own reason codes, turned into something a rep can act on.
+  const SERVER_REASONS = {
+    'no company name': { why: 'No company name',
+      fix: 'Type the company name in the Company column.' },
+    'no website': { why: 'No website',
+      fix: 'Add the company\u2019s domain in the Website column, for example acme.com' },
+    'no headquarters country': { why: 'No headquarters country',
+      fix: 'Add the country of the company\u2019s head office in the Country column, for example United States.' },
+  };
+
   async function runUpload() {
     if (!uploadRows.length) return;
     setUploading(true); setUploadError('');
-    // Chunked so a large file doesn't sit on one long-running request.
     const totals = { created: 0, updated: 0, skipped: 0, invalid: 0, held_elsewhere: 0 };
+    // Rows the importer itself turns away are added to the same list the
+    // file check produced, so the rep sees one place to look.
+    const serverRejects = [];
     try {
       for (let i = 0; i < uploadRows.length; i += 200) {
+        const chunk = uploadRows.slice(i, i + 200);
         const { data, error } = await supabase.rpc('import_accounts', {
-          rows: uploadRows.slice(i, i + 200), p_mode: uploadMode,
+          rows: chunk, p_mode: uploadMode,
         });
         if (error) throw error;
         Object.keys(totals).forEach(k => { totals[k] += data?.[k] || 0; });
+        (data?.errors || []).forEach(e => {
+          // The importer counts rows within its own chunk; translate that back
+          // to the line number in the rep's file.
+          const src = chunk[(e.row || 1) - 1] || {};
+          const known = SERVER_REASONS[e.reason] || { why: e.reason || 'Rejected', fix: 'Check this row against the sample CSV.' };
+          serverRejects.push({ row: src._row || '?', name: e.name || src.name || '(blank)', why: known.why, fix: known.fix });
+        });
       }
       setUploadResult(totals);
-      toast.success(totals.created + ' added, ' + totals.updated + ' updated');
+      if (serverRejects.length) setUploadRejects(prev => [...prev, ...serverRejects].sort((a, b) => a.row - b.row));
+      toast.success(totals.created + ' added, ' + totals.updated + ' updated'
+        + (serverRejects.length ? ' \u2014 ' + serverRejects.length + ' need fixing' : ''));
       await fetchAll();
     } catch (err) {
-      setUploadError(err.message || String(err));
-      toast.error('Upload failed: ' + (err.message || err));
+      const msg = err.message || String(err);
+      setUploadError(
+        'The upload stopped and nothing further was imported.\n\nWhat the database said: ' + msg
+        + '\n\nIf this mentions a duplicate name, the same company appears twice in your file \u2014 keep one row and upload again. '
+        + 'Otherwise send this message on and it can be looked at.'
+      );
+      toast.error('Upload failed');
     }
     setUploading(false);
   }
@@ -1399,14 +1471,31 @@ export default function Accounts() {
                   </div>
                 )}
 
-                {uploadNoDomain.length > 0 && (
+                {uploadRejects.length > 0 && (
                   <div style={{ background: '#fffbeb', border: '1px solid #fde68a', borderRadius: 10,
                                 padding: 12, marginBottom: 14, fontSize: 12.5, color: '#92400e' }}>
-                    <b>{uploadNoDomain.length} row{uploadNoDomain.length === 1 ? '' : 's'} left out — no website.</b>
-                    <div style={{ marginTop: 4 }}>
-                      {uploadNoDomain.slice(0, 5).join(', ')}{uploadNoDomain.length > 5 ? ` and ${uploadNoDomain.length - 5} more` : ''}.
+                    <div style={{ fontWeight: 700, marginBottom: 6 }}>
+                      {uploadRejects.length} row{uploadRejects.length === 1 ? '' : 's'} can\u2019t be imported yet
                     </div>
-                    <div style={{ marginTop: 4 }}>Add their domains to the file and upload it again.</div>
+                    <div style={{ maxHeight: 190, overflowY: 'auto', marginBottom: 8 }}>
+                      {uploadRejects.slice(0, 50).map((r, i) => (
+                        <div key={i} style={{ padding: '6px 0', borderTop: i ? '0.5px solid #fde68a' : 'none' }}>
+                          <div><b>Row {r.row}</b>{r.name !== '(blank)' ? ' \u2014 ' + r.name : ''}: {r.why}</div>
+                          <div style={{ color: '#a16207', marginTop: 2 }}>{r.fix}</div>
+                        </div>
+                      ))}
+                      {uploadRejects.length > 50 && (
+                        <div style={{ paddingTop: 6 }}>\u2026 and {uploadRejects.length - 50} more. Download the list below to see them all.</div>
+                      )}
+                    </div>
+                    <button onClick={downloadRejects}
+                      style={{ padding: '6px 12px', background: '#fff', border: '1px solid #fcd34d', borderRadius: 8,
+                               fontSize: 12, fontWeight: 600, color: '#92400e', cursor: 'pointer' }}>
+                      \u2b07 Download these rows with the reason
+                    </button>
+                    <div style={{ marginTop: 6 }}>
+                      Fix them in your file and upload it again \u2014 the rows that are fine will still import now.
+                    </div>
                   </div>
                 )}
 
@@ -1456,7 +1545,7 @@ export default function Accounts() {
 
             {uploadError && (
               <div style={{ background: '#fee2e2', color: '#991b1b', borderRadius: 9, padding: '9px 11px',
-                            fontSize: 12.5, marginBottom: 14 }}>{uploadError}</div>
+                            fontSize: 12.5, marginBottom: 14, whiteSpace: 'pre-wrap', lineHeight: 1.5 }}>{uploadError}</div>
             )}
 
             <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
