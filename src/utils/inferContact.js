@@ -18,14 +18,18 @@ const PERSONA_RULES = [
   { pattern: /\b(sdet|qa engineer|automation engineer|test engineer|quality engineer|qa analyst)\b/i, persona: 'Practitioner / End User' },
 ];
 
+// Platform / packaged-app signals. A contact can carry more than one, so every
+// rule is tested rather than stopping at the first hit. Aliases matter: an
+// Apollo or ZoomInfo export writes "SFDC", "S/4HANA" or "D365" far more often
+// than the tidy product name.
 const PITCH_TYPE_RULES = [
-  { pattern: /\bsalesforce\b/i, pitch_type: 'Salesforce' },
-  { pattern: /\bsap\b/i, pitch_type: 'SAP' },
-  { pattern: /\boracle\b/i, pitch_type: 'Oracle' },
-  { pattern: /\bservicenow\b/i, pitch_type: 'ServiceNow' },
+  { pattern: /\b(salesforce|sales\s?force|sfdc|force\.com|sales cloud|service cloud|apex)\b/i, pitch_type: 'Salesforce' },
+  { pattern: /\b(sap|s\/?4\s?hana|ecc|successfactors|ariba|fiori)\b/i, pitch_type: 'SAP' },
+  { pattern: /\b(oracle|peoplesoft|jd edwards|jde|e-?business suite|ebs|netsuite)\b/i, pitch_type: 'Oracle' },
+  { pattern: /\b(servicenow|service\s?now)\b/i, pitch_type: 'ServiceNow' },
   { pattern: /\bworkday\b/i, pitch_type: 'Workday' },
-  { pattern: /\bdynamics\b/i, pitch_type: 'MS Dynamics' },
-  { pattern: /\bpega\b/i, pitch_type: 'Pega' },
+  { pattern: /\b(ms ?dynamics|microsoft dynamics|dynamics ?365|d365|dynamics)\b/i, pitch_type: 'MS Dynamics' },
+  { pattern: /\b(pega|pegasystems)\b/i, pitch_type: 'Pega' },
   { pattern: /\bncino\b/i, pitch_type: 'nCino' },
   { pattern: /\bcoupa\b/i, pitch_type: 'Coupa' },
 ];
@@ -38,17 +42,29 @@ export function inferPersona(title) {
   return null;
 }
 
-export function inferPitchType(title, industry) {
-  const text = `${title || ''} ${industry || ''}`;
+// Every platform mentioned anywhere in the supplied text, in the canonical
+// casing the pickers and badges use. Pass as much context as you have —
+// job title, tech-stack column, pitch notes. Company name is deliberately
+// NOT a good input: someone working at Oracle is not an Oracle pitch.
+export function inferPitchTypes(...texts) {
+  const text = texts.filter(Boolean).join(' ');
+  if (!text.trim()) return [];
+  const out = [];
   for (const rule of PITCH_TYPE_RULES) {
-    if (rule.pattern.test(text)) return rule.pitch_type;
+    if (rule.pattern.test(text) && !out.includes(rule.pitch_type)) out.push(rule.pitch_type);
   }
-  return null;
+  return out;
+}
+
+export function inferPitchType(title, industry) {
+  return inferPitchTypes(title, industry)[0] || null;
 }
 
 export function inferFromTitle(title, industry) {
+  const types = inferPitchTypes(title, industry);
   return {
     persona: inferPersona(title),
-    pitch_type: inferPitchType(title, industry),
+    pitch_type: types[0] || null,
+    pitch_types: types,
   };
 }
