@@ -4,7 +4,7 @@ import { useAuth } from '../context/AuthContext';
 import { toast as sonnerToast } from 'sonner';
 
 const PITCH_TYPES = ['Salesforce','ServiceNow','SAP','Workday','Oracle','MS Dynamics','Pega','nCino','Coupa','Web','Mobile','API'];
-const CAMPAIGNS = ['Generic','Selenium','Playwright','Cypress','Testing of AI/Agents'];
+const CAMPAIGNS = ['Generic','Selenium','Playwright','Cypress','Testing of AI/Agents','Unified'];
 const PERSONA_LIST = ['Executive / Economic Buyer','QA / Quality Leader','Engineering Leader','Automation / Technical Expert','DevOps / Transformation / Architecture','Practitioner / End User'];
 const INDUSTRIES = ['BFSI / Banking','Healthcare / Life Sciences','Retail / eCommerce','Manufacturing','Insurance','Telecom','Logistics / Supply Chain','Energy / Utilities','Government / Public Sector','Education','Media / Entertainment','Real Estate','Pharma / Biotech','Automotive','Aerospace & Defense'];
 const MERGE_FIELDS = ['{{first_name}}','{{last_name}}','{{company}}','{{title}}','{{industry}}'];
