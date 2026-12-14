@@ -438,7 +438,7 @@ export default function UsersAdmin() {
                           📊 Scorecard
                         </button>
                       )}
-                      {isAdmin && !isSelf && u.has_profile && !viewingAs && (
+                      {(isAdmin || (profile?.role === 'sub-admin' && u.reports_to === user?.id)) && !isSelf && u.has_profile && !viewingAs && (
                         <button onClick={() => handleViewAs(u)} disabled={isSwitching}
                           title={`Browse the platform as ${u.full_name || u.email}`}
                           style={{ padding: '6px 14px', background: '#eff6ff', border: '0.5px solid #bfdbfe',
