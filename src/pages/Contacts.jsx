@@ -6,6 +6,7 @@ import { logEmailResponse, clearEmailResponse } from '../utils/emailResponses';
 import { toast } from 'sonner';
 import { normalizeIndustry } from '../constants/industryAliases';
 import BulkSelectPopover from '../components/BulkSelectPopover';
+import { inferPitchTypes } from '../utils/inferContact';
 
 const STATUSES = ['Fresh', 'F1', 'F2', 'F3', 'F4', 'F5', 'won', 'lost', 'bounced', 'unsubscribed'];
 const FILTER_STATUSES = STATUSES.filter(s => s !== 'won' && s !== 'lost');
@@ -1299,6 +1300,7 @@ const CONTACT_FIELDS = [
   { key: 'linkedin_url',  label: 'LinkedIn URL' },
   { key: 'pitch',         label: 'Pitch' },
   { key: 'pitch_type',    label: 'Pitch Type' },
+  { key: '_tech',         label: 'Tech Stack / Applications' },
   { key: 'persona',       label: 'Persona' },
   { key: 'campaign',      label: 'Campaign' },
   { key: 'response_type', label: 'Response Type' },
@@ -1352,6 +1354,7 @@ const FIELD_GUESS = [
   { field: 'linkedin_url',  keys: ['linkedin','linkedin_url','linkedin_profile','li_url'] },
   { field: 'pitch',         keys: ['pitch','pitch_notes','pitch_content'] },
   { field: 'pitch_type',    keys: ['pitch_type','pitchtype','pitch_category'] },
+  { field: '_tech',         keys: ['tech','tech_stack','techstack','technologies','technology','technologies_used','applications','apps','software','platform','platforms','tools','erp','crm','stack','current_stack'] },
   { field: 'persona',       keys: ['persona','buyer_persona','persona_type'] },
   { field: 'campaign',      keys: ['campaign','campaign_type'] },
   { field: 'response_type', keys: ['response_type','responsetype','response'] },
@@ -1545,6 +1548,18 @@ function UploadCSV({ userId, onDone }) {
       });
       obj.first_name = firstName;
       obj.last_name = lastName;
+      // Pitch type auto-fill. An explicitly mapped Pitch Type column always wins;
+      // when there isn't one, read the platforms straight out of the row — the
+      // tech-stack column first, then the job title and any pitch or note text.
+      // Company name is left out on purpose: working at Oracle is not an Oracle pitch.
+      if (!obj.pitch_types || obj.pitch_types.length === 0) {
+        const guessed = inferPitchTypes(obj._tech, obj.title, obj.pitch, obj._contact_note);
+        if (guessed.length > 0) {
+          obj.pitch_types = guessed;
+          obj.pitch_type = guessed[0];
+          obj._pitchInferred = true;
+        }
+      }
       return obj;
     }).filter(r => r.first_name || r.last_name || r.email);
 
@@ -1867,7 +1882,7 @@ function UploadCSV({ userId, onDone }) {
     // rep chose to reconcile against an existing contact (in the duplicate
     // review step) carry _updateContactId — those become an upsert keyed on
     // id, which updates the existing row instead of creating a new one.
-    const contactRows = rows.map(({ _industry, _country, _website, _revenue, _employees, _tier, _contact_note, _company_note, _dupeKey, _updateContactId, ...rest }) => ({
+    const contactRows = rows.map(({ _industry, _country, _website, _revenue, _employees, _tier, _contact_note, _company_note, _dupeKey, _updateContactId, _tech, _pitchInferred, ...rest }) => ({
       ...rest,
       account_id: accountMap[rest.company] || null,
       source: 'csv_import',
@@ -1953,7 +1968,8 @@ function UploadCSV({ userId, onDone }) {
     }
 
     setStep('done');
-    setMsg(`✓ ${insertedCount} added${updatedCount ? `, ${updatedCount} updated` : ''}${createdListName ? ` — added to list "${createdListName}"` : ''}`);
+    const inferredCount = rows.filter(r => r._pitchInferred).length;
+    setMsg(`✓ ${insertedCount} added${updatedCount ? `, ${updatedCount} updated` : ''}${inferredCount ? ` — pitch type filled in for ${inferredCount}` : ''}${createdListName ? ` — added to list "${createdListName}"` : ''}`);
     onDone();
     setTimeout(() => { setMsg(''); setStep('idle'); }, 4000);
   }

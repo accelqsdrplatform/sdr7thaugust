@@ -149,7 +149,9 @@ export default function ContactDetail() {
         }
         if (!data.pitch_type && inferred.pitch_type) {
           setPitchType(inferred.pitch_type);
+          setPitchTypes(inferred.pitch_types);
           updates.pitch_type = inferred.pitch_type;
+          updates.pitch_types = inferred.pitch_types;
         }
         if (Object.keys(updates).length > 0) {
           supabase.from('contacts').update(updates).eq('id', data.id);
