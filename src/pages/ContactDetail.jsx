@@ -51,7 +51,7 @@ const SIGNAL_FIELDS = [];
 
 const PERSONA_LIST = ['Executive / Economic Buyer','QA / Quality Leader','Engineering Leader','Automation / Technical Expert','DevOps / Transformation / Architecture','Practitioner / End User'];
 
-const CAMPAIGNS = ['Generic','Selenium','Playwright','Cypress','Testing of AI/Agents','Unified'];
+const CAMPAIGNS = ['Generic','Selenium','Playwright','Cypress','Testing of AI/Agents','Unified','Manual'];
 
 const ACTIVITY_LABELS = {
   status_changed:   'Stage changed',
