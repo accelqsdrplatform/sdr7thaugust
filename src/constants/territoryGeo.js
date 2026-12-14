@@ -164,3 +164,28 @@ export function lookupTerritory(name, isState) {
   const table = isState ? US_STATES : COUNTRIES;
   return table[name] || null;
 }
+
+// Countries we slice into regions when assigning territories. Everything else
+// is assigned whole. A country appears here because the business works it at
+// region level -- not because the account data is complete; a region with no
+// accounts yet is still a legitimate thing to assign.
+export const REGIONS_BY_COUNTRY = {
+  'United States': ALL_US_STATES,
+  'Canada': [
+    'Alberta','British Columbia','Manitoba','New Brunswick','Newfoundland and Labrador',
+    'Northwest Territories','Nova Scotia','Nunavut','Ontario','Prince Edward Island',
+    'Quebec','Saskatchewan','Yukon',
+  ],
+  'Australia': [
+    'Australian Capital Territory','New South Wales','Northern Territory','Queensland',
+    'South Australia','Tasmania','Victoria','Western Australia',
+  ],
+  'India': [
+    'Andhra Pradesh','Arunachal Pradesh','Assam','Bihar','Chhattisgarh','Delhi','Goa','Gujarat',
+    'Haryana','Himachal Pradesh','Jharkhand','Karnataka','Kerala','Madhya Pradesh','Maharashtra',
+    'Manipur','Meghalaya','Mizoram','Nagaland','Odisha','Puducherry','Punjab','Rajasthan','Sikkim',
+    'Tamil Nadu','Telangana','Tripura','Uttar Pradesh','Uttarakhand','West Bengal',
+  ],
+};
+
+export const COUNTRIES_WITH_REGIONS = Object.keys(REGIONS_BY_COUNTRY);
