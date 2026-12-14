@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../context/AuthContext';
+import { useSearchParams } from 'react-router-dom';
 
 // Dashboard Analytics: Reach / Contact / Account views for the signed-in user's
 // scope (admin: all SDRs or one SDR; everyone else: own contacts only).
@@ -155,6 +156,10 @@ export default function DashboardAnalytics() {
   const [tierFilter, setTierFilter] = useState('ALL');
   const [view, setView] = useState('team');   // sub-admins: 'my' or 'team'
   const [memberId, setMemberId] = useState(''); // sub-admins: one reporter in Team view
+  // Arriving from a dashboard owner name: ?owner=<id> opens straight into that
+  // person's numbers instead of making the sub-admin set the filter by hand.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const ownerFromUrl = searchParams.get('owner') || '';
   // Whose data the page shows: admin = all / chosen owner; sub-admin = my contacts or reporters; owner = mine
   // Admin: My view = own contacts; Team view = all SDRs, or the one picked in the SDR dropdown.
   const effOwner = isAdmin ? (view === 'my' ? viewerId : (ownerId || null)) : (isSubAdmin ? (view === 'my' ? viewerId : (memberId || null)) : viewerId);
@@ -168,6 +173,12 @@ export default function DashboardAnalytics() {
   const [prev, setPrev] = useState([]);
   const [summary, setSummary] = useState(null);
   const [error, setError] = useState('');
+
+  useEffect(() => {
+    if (!ownerFromUrl) return;
+    setView('team');
+    if (isAdmin) setOwnerId(ownerFromUrl); else setMemberId(ownerFromUrl);
+  }, [ownerFromUrl, isAdmin]);
 
   const [start, end] = useMemo(() => rangeFor(period, customFrom, customTo), [period, customFrom, customTo]);
   const [prevStart, prevEnd] = useMemo(() => prevRangeFor(period, start, end), [period, start, end]);
@@ -548,7 +559,7 @@ export default function DashboardAnalytics() {
         {(isAdmin || isSubAdmin) && (
           <div style={{ display: 'flex', gap: 4, background: '#f5f5f3', borderRadius: 8, padding: 3, marginLeft: 'auto' }}>
             {[['my', 'My view'], ['team', 'Team view']].map(([k, l]) => (
-              <button key={k} onClick={() => { setView(k); if (k === 'my') { setMemberId(''); setOwnerId(''); } }}
+              <button key={k} onClick={() => { setView(k); if (k === 'my') { setMemberId(''); setOwnerId(''); setSearchParams({}, { replace: true }); } }}
                 style={{ padding: '5px 12px', borderRadius: 6, border: 'none', fontSize: 12, fontWeight: 500, cursor: 'pointer',
                   background: view === k ? '#fff' : 'transparent', color: view === k ? '#111' : '#888',
                   boxShadow: view === k ? '0 1px 2px rgba(0,0,0,0.08)' : 'none' }}>{l}</button>
@@ -556,7 +567,7 @@ export default function DashboardAnalytics() {
           </div>
         )}
         {isSubAdmin && view === 'team' && (
-          <select value={memberId} onChange={e => setMemberId(e.target.value)} style={inputStyle}>
+          <select value={memberId} onChange={e => { setMemberId(e.target.value); setSearchParams({}, { replace: true }); }} style={inputStyle}>
             <option value="">All my reporters</option>
             {Object.entries(profileNames).sort((a, b) => a[1].localeCompare(b[1])).map(([id, name]) => (
               <option key={id} value={id}>{name}</option>
