@@ -1790,7 +1790,7 @@ function UploadCSV({ userId, onDone }) {
         website:             sample._website || '',
         revenue_millions:    sample._revenue || '',
         employees:           sample._employees || '',
-        tier:                normalizeTier(sample._tier) || null,
+        tier:                normalizeTier(sample._tier) || 'P1',
         possibleMatch:       fuzzy ? { id: fuzzy.id, name: fuzzy.name } : null,
       });
     });
@@ -1972,12 +1972,12 @@ function UploadCSV({ userId, onDone }) {
         if ((companyChoice[c.name] || 'link') === 'link') {
           existingAccounts.push({ id: c.possibleMatch.id, name: c.name });
         } else {
-          toCreate.push({ name: c.name, owner_id: userId, industry: c.industry || null, country: c.country || null, website: c.website || null, revenue_millions: toNumericOrNull(c.revenue_millions), employees: c.employees || null, tier: c.tier || null });
+          toCreate.push({ name: c.name, owner_id: userId, industry: c.industry || null, country: c.country || null, website: c.website || null, revenue_millions: toNumericOrNull(c.revenue_millions), employees: c.employees || null, tier: c.tier || 'P1' });
         }
         return;
       }
       if (selectedNew.has(c.name)) {
-        toCreate.push({ name: c.name, owner_id: userId, industry: c.industry || null, country: c.country || null, website: c.website || null, revenue_millions: toNumericOrNull(c.revenue_millions), employees: c.employees || null, tier: c.tier || null });
+        toCreate.push({ name: c.name, owner_id: userId, industry: c.industry || null, country: c.country || null, website: c.website || null, revenue_millions: toNumericOrNull(c.revenue_millions), employees: c.employees || null, tier: c.tier || 'P1' });
       }
     });
 
