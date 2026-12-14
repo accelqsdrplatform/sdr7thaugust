@@ -253,8 +253,9 @@ export default function Accounts() {
   const [uploadMode, setUploadMode] = useState('update');
   const [uploading, setUploading] = useState(false);
   const [uploadResult, setUploadResult] = useState(null);
+  const [uploadNoDomain, setUploadNoDomain] = useState([]);
   const [uploadError, setUploadError] = useState('');
-  const [newAcct, setNewAcct] = useState({ name: '', industry: '', country: '', linkedin_url: '', revenue_millions: '' });
+  const [newAcct, setNewAcct] = useState({ name: '', website: '', industry: '', country: '', linkedin_url: '', revenue_millions: '' });
   const [adding, setAdding] = useState(false);
   const [acctDupCandidates, setAcctDupCandidates] = useState([]);
   const [hygieneOpen, setHygieneOpen] = useState(false);
@@ -610,6 +611,10 @@ export default function Accounts() {
         setUploadError('Couldn\u2019t find a company-name column. Name it "Company" or "Name".');
         setUploadRows([]); return;
       }
+      if (!Object.values(colToField).includes('website')) {
+        setUploadError('Couldn\u2019t find a website column. Name it "Website" or "Domain" \u2014 it\u2019s what duplicates are matched on.');
+        setUploadRows([]); setUploadNoDomain([]); return;
+      }
       const parsed = rows.map(r => {
         const o = {};
         Object.entries(colToField).forEach(([ci, f]) => {
@@ -618,10 +623,26 @@ export default function Accounts() {
         });
         return o;
       }).filter(o => o.name);
-      setUploadRows(parsed);
+      // Without a domain there is nothing reliable to match on, so those rows
+      // are held back rather than quietly becoming tomorrow's duplicates.
+      setUploadRows(parsed.filter(o => o.website));
+      setUploadNoDomain(parsed.filter(o => !o.website).map(o => o.name));
       if (!parsed.length) setUploadError('No rows with a company name in that file.');
     };
     reader.readAsText(file);
+  }
+
+  function downloadSampleCsv() {
+    const sample = [
+      'Company,Website,Industry,Country,State,City,Employees,Revenue,LinkedIn,Tier',
+      'Infosys,infosys.com,IT Services,India,Karnataka,Bengaluru,300000,18B,https://linkedin.com/company/infosys,P1',
+      'Volvo Cars,volvocars.com,Automobiles,Sweden,,Gothenburg,43000,"$42,000M",https://linkedin.com/company/volvo-cars,P2',
+      'Fidelity International,fidelityinternational.com,Asset Management,United Kingdom,,London,9000,,,P1',
+    ].join('\n');
+    const url = URL.createObjectURL(new Blob([sample], { type: 'text/csv;charset=utf-8;' }));
+    const a = document.createElement('a');
+    a.href = url; a.download = 'accounts-sample.csv'; a.click();
+    URL.revokeObjectURL(url);
   }
 
   async function runUpload() {
@@ -822,6 +843,9 @@ export default function Accounts() {
 
   async function addAccount(force=false) {
     if (!newAcct.name.trim()) return;
+    // The domain is how duplicates are spotted across the org, so a company
+    // without one is worse than no company at all.
+    if (!newAcct.website.trim()) { toast.error('Add the website or domain — it’s what we match duplicates on.'); return; }
     if (!force) {
       const sim=accounts.filter(a=>fuzzyAccountMatch(a.name,newAcct.name.trim()));
       if(sim.length>0){setAcctDupCandidates(sim);return;}
@@ -830,13 +854,14 @@ export default function Accounts() {
     // Upsert on (owner_id, name) so this can't create a duplicate if the
     // fuzzy check above was bypassed with force=true on an exact-name match.
     const { data } = await supabase.from('accounts').upsert({
-      name: newAcct.name.trim(), industry: newAcct.industry || null, country: newAcct.country || null,
+      name: newAcct.name.trim(), website: newAcct.website.trim() || null,
+      industry: newAcct.industry || null, country: newAcct.country || null,
       linkedin_url: newAcct.linkedin_url || null,
       revenue_millions: newAcct.revenue_millions ? parseFloat(newAcct.revenue_millions) : null,
       owner_id: user.id,
     }, { onConflict: 'owner_id,name' }).select().single();
     setAdding(false); setShowAddAccount(false);
-    setNewAcct({ name: '', industry: '', country: '', linkedin_url: '', revenue_millions: '' });
+    setNewAcct({ name: '', website: '', industry: '', country: '', linkedin_url: '', revenue_millions: '' });
     await fetchAll();
     if (data) setSelectedId(data.id);
   }
@@ -896,7 +921,7 @@ export default function Accounts() {
               padding: '6px 11px', background: '#fff', color: '#7c3aed', borderRadius: 8,
               fontSize: 11.5, fontWeight: 600, cursor: 'pointer', border: '1px solid #ddd6fe', whiteSpace: 'nowrap',
             }}>🧹 Hygiene</button>
-            <button onClick={() => { setShowUpload(true); setUploadRows([]); setUploadResult(null); setUploadError(''); setUploadName(''); }}
+            <button onClick={() => { setShowUpload(true); setUploadRows([]); setUploadResult(null); setUploadError(''); setUploadName(''); setUploadNoDomain([]); }}
                     title="Upload a CSV of companies" style={{
               padding: '6px 11px', background: '#fff', color: '#2563eb', borderRadius: 8,
               fontSize: 11.5, fontWeight: 600, cursor: 'pointer', border: '1px solid #dbeafe', whiteSpace: 'nowrap',
@@ -1328,11 +1353,17 @@ export default function Accounts() {
                style={{ background: '#fff', borderRadius: 14, padding: 22, width: 560, maxWidth: '100%',
                         maxHeight: '85vh', overflowY: 'auto' }}>
             <div style={{ fontSize: 16, fontWeight: 700, color: '#111', marginBottom: 4 }}>Upload accounts</div>
-            <div style={{ fontSize: 12.5, color: '#6b7280', marginBottom: 16 }}>
+            <div style={{ fontSize: 12.5, color: '#6b7280', marginBottom: 10 }}>
               A CSV with one company per row. Columns are matched by their headings —
               Company, Website, Industry, Country, State, City, Employees, Revenue, LinkedIn, Tier.
-              Only the company name is required.
+              <b style={{ color: '#111' }}> Company and Website are both required</b> — the domain is
+              what duplicates are matched on across the whole org.
             </div>
+            <button onClick={downloadSampleCsv}
+                    style={{ padding: '6px 11px', borderRadius: 8, border: '1px solid #dbeafe', background: '#eff6ff',
+                             color: '#1d4ed8', fontSize: 12, fontWeight: 600, cursor: 'pointer', marginBottom: 16 }}>
+              ⬇ Download a sample CSV
+            </button>
 
             {!uploadResult && (
               <>
@@ -1349,6 +1380,17 @@ export default function Accounts() {
                     <div style={{ fontSize: 12, color: '#6b7280' }}>
                       First few: {uploadRows.slice(0, 3).map(r => r.name).join(', ')}{uploadRows.length > 3 ? '…' : ''}
                     </div>
+                  </div>
+                )}
+
+                {uploadNoDomain.length > 0 && (
+                  <div style={{ background: '#fffbeb', border: '1px solid #fde68a', borderRadius: 10,
+                                padding: 12, marginBottom: 14, fontSize: 12.5, color: '#92400e' }}>
+                    <b>{uploadNoDomain.length} row{uploadNoDomain.length === 1 ? '' : 's'} left out — no website.</b>
+                    <div style={{ marginTop: 4 }}>
+                      {uploadNoDomain.slice(0, 5).join(', ')}{uploadNoDomain.length > 5 ? ` and ${uploadNoDomain.length - 5} more` : ''}.
+                    </div>
+                    <div style={{ marginTop: 4 }}>Add their domains to the file and upload it again.</div>
                   </div>
                 )}
 
@@ -1430,6 +1472,7 @@ export default function Accounts() {
             <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
               {[
                 { key: 'name', label: 'Company Name *', placeholder: 'e.g. Infosys' },
+                { key: 'website', label: 'Website / domain *', placeholder: 'e.g. infosys.com' },
                 { key: 'industry', label: 'Industry', placeholder: 'e.g. Banking, Insurance' },
                 { key: 'country', label: 'Country', placeholder: 'e.g. India' },
                 { key: 'linkedin_url', label: 'LinkedIn URL', placeholder: 'https://linkedin.com/company/…' },
@@ -1457,9 +1500,9 @@ export default function Accounts() {
               ))}
             </div>
             <div style={{ display: 'flex', gap: 10, marginTop: 22 }}>
-              <button onClick={addAccount} disabled={adding || !newAcct.name.trim()} style={{
+              <button onClick={addAccount} disabled={adding || !newAcct.name.trim() || !newAcct.website.trim()} style={{
                 flex: 1, padding: '10px 0', background: '#2563eb', color: '#fff', borderRadius: 9, fontSize: 13,
-                fontWeight: 600, cursor: 'pointer', border: 'none', opacity: adding || !newAcct.name.trim() ? 0.6 : 1,
+                fontWeight: 600, cursor: 'pointer', border: 'none', opacity: adding || !newAcct.name.trim() || !newAcct.website.trim() ? 0.6 : 1,
               }}>{adding ? 'Adding…' : 'Add Account'}</button>
               <button onClick={() => setShowAddAccount(false)} style={{
                 padding: '10px 20px', background: '#f5f5f5', color: '#555', borderRadius: 9, fontSize: 13, cursor: 'pointer', border: 'none',
