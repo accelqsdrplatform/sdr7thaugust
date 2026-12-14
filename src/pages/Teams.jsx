@@ -14,8 +14,41 @@ function formatRole(role) {
 }
 
 export default function Teams() {
-  const { user, profile } = useAuth();
+  const { user, profile, viewAsUser, viewingAs } = useAuth();
   const isAdmin = profile?.role === 'admin';
+  const isSubAdmin = profile?.role === 'sub-admin';
+  const [switching, setSwitching] = useState(null);
+
+  // Admins can look through anyone's eyes; a sub-admin can look through the
+  // eyes of someone who reports to them, and only ever as a spectator.
+  function canViewAs(person) {
+    if (viewingAs || person.user_id === user.id) return false;
+    if (isAdmin) return true;
+    return isSubAdmin && person.reports_to === user.id;
+  }
+
+  async function startViewAs(person) {
+    setSwitching(person.user_id);
+    const res = await viewAsUser(person.user_id, person.email || '');
+    setSwitching(null);
+    if (res?.error) toast.error(res.error);
+    else window.location.assign('/');
+  }
+
+  function ViewAsButton({ person, small }) {
+    if (!canViewAs(person)) return null;
+    const busy = switching === person.user_id;
+    return (
+      <button onClick={() => startViewAs(person)} disabled={busy}
+              title={`Browse the platform as ${person.full_name || 'this person'}`}
+              style={{ padding: small ? '3px 9px' : '5px 11px', borderRadius: 7,
+                       border: '1px solid #bfdbfe', background: '#eff6ff', color: '#1d4ed8',
+                       fontSize: small ? 10.5 : 11.5, fontWeight: 600, whiteSpace: 'nowrap',
+                       cursor: busy ? 'default' : 'pointer', opacity: busy ? 0.6 : 1 }}>
+        {busy ? 'Switching…' : '👁 View as'}
+      </button>
+    );
+  }
   const [tab, setTab] = useState('team');
   const [hierarchy, setHierarchy] = useState([]);
   const [statsByOwner, setStatsByOwner] = useState({});
@@ -97,6 +130,7 @@ export default function Teams() {
                     <div style={{ fontSize: 12, color: '#888' }}>{poc.region || 'No region'}</div>
                   </div>
                   <span style={{ padding: '3px 10px', borderRadius: 10, fontSize: 11, fontWeight: 600, background: '#e0edff', color: '#2563eb' }}>{formatRole(poc.role)}</span>
+                  <ViewAsButton person={poc} />
                   <div style={{ display: 'flex', gap: 16, fontSize: 12, color: '#555' }}>
                     <span><strong style={{ color: '#111' }}>{pocStats.active}</strong> contacts</span>
                     <span><strong style={{ color: '#059669' }}>{pocStats.replies}</strong> replies</span>
@@ -116,6 +150,7 @@ export default function Teams() {
                         <div style={{ fontSize: 11, color: '#aaa' }}>{sdr.region || 'No region'}</div>
                       </div>
                       <span style={{ padding: '2px 8px', borderRadius: 10, fontSize: 10, fontWeight: 600, background: '#f0fdf4', color: '#059669' }}>{formatRole(sdr.role)}</span>
+                      <ViewAsButton person={sdr} small />
                       <div style={{ display: 'flex', gap: 14, fontSize: 12, color: '#666' }}>
                         <span><strong style={{ color: '#111' }}>{ss.active}</strong> contacts</span>
                         <span><strong style={{ color: '#059669' }}>{ss.replies}</strong> replies</span>
