@@ -6,7 +6,7 @@ import { logEmailResponse, clearEmailResponse } from '../utils/emailResponses';
 import { toast } from 'sonner';
 import { normalizeIndustry } from '../constants/industryAliases';
 import BulkSelectPopover from '../components/BulkSelectPopover';
-import { inferPitchTypes } from '../utils/inferContact';
+import { inferPitchTypes, inferPersona } from '../utils/inferContact';
 
 const STATUSES = ['Fresh', 'F1', 'F2', 'F3', 'F4', 'F5', 'won', 'lost', 'bounced', 'unsubscribed'];
 const FILTER_STATUSES = STATUSES.filter(s => s !== 'won' && s !== 'lost');
@@ -1552,6 +1552,11 @@ function UploadCSV({ userId, onDone }) {
       // when there isn't one, read the platforms straight out of the row — the
       // tech-stack column first, then the job title and any pitch or note text.
       // Company name is left out on purpose: working at Oracle is not an Oracle pitch.
+      // Persona comes off the designation when the file doesn't carry one.
+      if (!obj.persona && obj.title) {
+        const guessedPersona = inferPersona(obj.title);
+        if (guessedPersona) { obj.persona = guessedPersona; obj._personaInferred = true; }
+      }
       if (!obj.pitch_types || obj.pitch_types.length === 0) {
         const guessed = inferPitchTypes(obj._tech, obj.title, obj.pitch, obj._contact_note);
         if (guessed.length > 0) {
@@ -1882,7 +1887,7 @@ function UploadCSV({ userId, onDone }) {
     // rep chose to reconcile against an existing contact (in the duplicate
     // review step) carry _updateContactId — those become an upsert keyed on
     // id, which updates the existing row instead of creating a new one.
-    const contactRows = rows.map(({ _industry, _country, _website, _revenue, _employees, _tier, _contact_note, _company_note, _dupeKey, _updateContactId, _tech, _pitchInferred, ...rest }) => ({
+    const contactRows = rows.map(({ _industry, _country, _website, _revenue, _employees, _tier, _contact_note, _company_note, _dupeKey, _updateContactId, _tech, _pitchInferred, _personaInferred, ...rest }) => ({
       ...rest,
       account_id: accountMap[rest.company] || null,
       source: 'csv_import',
@@ -1969,7 +1974,8 @@ function UploadCSV({ userId, onDone }) {
 
     setStep('done');
     const inferredCount = rows.filter(r => r._pitchInferred).length;
-    setMsg(`✓ ${insertedCount} added${updatedCount ? `, ${updatedCount} updated` : ''}${inferredCount ? ` — pitch type filled in for ${inferredCount}` : ''}${createdListName ? ` — added to list "${createdListName}"` : ''}`);
+    const personaCount = rows.filter(r => r._personaInferred).length;
+    setMsg(`✓ ${insertedCount} added${updatedCount ? `, ${updatedCount} updated` : ''}${inferredCount ? ` — pitch type filled in for ${inferredCount}` : ''}${personaCount ? ` — persona filled in for ${personaCount}` : ''}${createdListName ? ` — added to list "${createdListName}"` : ''}`);
     onDone();
     setTimeout(() => { setMsg(''); setStep('idle'); }, 4000);
   }
