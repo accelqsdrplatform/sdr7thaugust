@@ -3,7 +3,7 @@ import Sidebar from './Sidebar'; import GlobalSearch from './GlobalSearch';
 import { useAuth } from '../../context/AuthContext';
 
 function ViewAsBanner() {
-  const { viewingAs, exitViewAs } = useAuth();
+  const { viewingAs, exitViewAs, readOnlyView } = useAuth();
   if (!viewingAs) return null;
   const name = viewingAs.profile?.full_name || viewingAs.email || 'this user';
   const roleLabel = { owner: 'Owner', 'sub-admin': 'Sub-admin', admin: 'Admin' }[viewingAs.profile?.role] || '';
@@ -11,11 +11,14 @@ function ViewAsBanner() {
   return (
     <div style={{
       display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-      background: '#111', color: '#fff', padding: '8px 16px', fontSize: 13,
+      background: readOnlyView ? '#92400e' : '#111', color: '#fff', padding: '8px 16px', fontSize: 13,
       flexShrink: 0,
     }}>
       <span>
-        👁 Viewing as <strong>{name}</strong>{roleLabel ? ` (${roleLabel})` : ''} — you're seeing exactly what they see
+        👁 Viewing as <strong>{name}</strong>{roleLabel ? ` (${roleLabel})` : ''} —{' '}
+        {readOnlyView
+          ? 'read-only. You can open anything they see, but nothing can be changed from here.'
+          : "you're seeing exactly what they see"}
       </span>
       <button
         onClick={exitViewAs}
