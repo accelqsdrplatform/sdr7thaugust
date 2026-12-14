@@ -243,6 +243,10 @@ export default function Accounts() {
   const [showAddAccount, setShowAddAccount] = useState(false);
   // Bulk account upload: parse the file here, let the database do the matching,
   // the territory routing and the writing.
+  // Bulk selection on the account list.
+  const [picked, setPicked] = useState(() => new Set());
+  const [bulkBusy, setBulkBusy] = useState('');
+  const [confirmBulkDelete, setConfirmBulkDelete] = useState(null); // { accounts, contacts }
   const [showUpload, setShowUpload] = useState(false);
   const [uploadRows, setUploadRows] = useState([]);
   const [uploadName, setUploadName] = useState('');
@@ -643,6 +647,72 @@ export default function Accounts() {
     setUploading(false);
   }
 
+
+  // ── Bulk actions on the selected accounts ───────────────────
+  const pickedAccounts = () => accounts.filter(a => picked.has(a.id));
+
+  function togglePicked(id) {
+    setPicked(prev => {
+      const next = new Set(prev);
+      next.has(id) ? next.delete(id) : next.add(id);
+      return next;
+    });
+  }
+
+  async function bulkSetTier(tier) {
+    const ids = [...picked];
+    if (!ids.length) return;
+    setBulkBusy('tier');
+    const { error } = await supabase.from('accounts').update({ tier }).in('id', ids);
+    setBulkBusy('');
+    if (error) { toast.error(error.message); return; }
+    toast.success(ids.length + ' moved to ' + tier);
+    setPicked(new Set());
+    fetchAll();
+  }
+
+  function bulkExport() {
+    const rows = pickedAccounts();
+    if (!rows.length) return;
+    const cols = ['name','website','industry','country','hq_state','employee_count','annual_revenue','linkedin_url','tier','contact_count'];
+    const esc = v => '"' + String(v ?? '').replace(/"/g, '""') + '"';
+    const csv = [cols.join(',')].concat(rows.map(r => cols.map(c => esc(r[c])).join(','))).join('\n');
+    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' }));
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'accounts-' + new Date().toISOString().slice(0, 10) + '.csv';
+    a.click();
+    URL.revokeObjectURL(url);
+    toast.success(rows.length + ' exported');
+  }
+
+  // Deleting takes the contacts with it, so count them first and say so out
+  // loud before anything is removed.
+  async function askBulkDelete() {
+    const ids = [...picked];
+    if (!ids.length) return;
+    setBulkBusy('counting');
+    const { count } = await supabase.from('contacts')
+      .select('id', { count: 'exact', head: true }).in('account_id', ids);
+    setBulkBusy('');
+    setConfirmBulkDelete({ accounts: ids.length, contacts: count || 0 });
+  }
+
+  async function runBulkDelete() {
+    const ids = [...picked];
+    setBulkBusy('delete');
+    const { error: cErr } = await supabase.from('contacts').delete().in('account_id', ids);
+    if (cErr) { setBulkBusy(''); toast.error(cErr.message); return; }
+    const { error } = await supabase.from('accounts').delete().in('id', ids);
+    setBulkBusy('');
+    setConfirmBulkDelete(null);
+    if (error) { toast.error(error.message); return; }
+    toast.success(ids.length + ' account' + (ids.length === 1 ? '' : 's') + ' deleted');
+    if (picked.has(selectedId)) setSelectedId(null);
+    setPicked(new Set());
+    fetchAll();
+  }
+
   async function runAccountHygiene() {
     setHygieneOpen(true);
     setHygieneLoading(true);
@@ -836,6 +906,35 @@ export default function Accounts() {
               fontSize: 11.5, fontWeight: 600, cursor: 'pointer', border: 'none', whiteSpace: 'nowrap',
             }}>+ Add</button>
           </div>
+          {picked.size > 0 && (
+            <div style={{ border: '1px solid #cbd5e1', background: '#f8fafc', borderRadius: 10,
+                          padding: '10px 11px', marginBottom: 10 }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
+                <span style={{ fontSize: 12.5, fontWeight: 700, color: '#0f172a' }}>{picked.size} selected</span>
+                <button onClick={() => setPicked(new Set())}
+                        style={{ fontSize: 11.5, color: '#6b7280', background: 'none', border: 'none', cursor: 'pointer' }}>
+                  Clear
+                </button>
+              </div>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                <button onClick={() => bulkSetTier('P1')} disabled={!!bulkBusy}
+                        style={{ padding: '5px 10px', borderRadius: 7, border: '1px solid #e5e7eb', background: '#fff',
+                                 fontSize: 11.5, fontWeight: 600, color: '#111', cursor: 'pointer' }}>→ P1</button>
+                <button onClick={() => bulkSetTier('P2')} disabled={!!bulkBusy}
+                        style={{ padding: '5px 10px', borderRadius: 7, border: '1px solid #e5e7eb', background: '#fff',
+                                 fontSize: 11.5, fontWeight: 600, color: '#d97706', cursor: 'pointer' }}>→ P2</button>
+                <button onClick={bulkExport} disabled={!!bulkBusy}
+                        style={{ padding: '5px 10px', borderRadius: 7, border: '1px solid #e5e7eb', background: '#fff',
+                                 fontSize: 11.5, fontWeight: 600, color: '#111', cursor: 'pointer' }}>⬇ Export</button>
+                <button onClick={askBulkDelete} disabled={!!bulkBusy}
+                        style={{ padding: '5px 10px', borderRadius: 7, border: '1px solid #fecaca', background: '#fff',
+                                 fontSize: 11.5, fontWeight: 600, color: '#dc2626', cursor: 'pointer' }}>
+                  {bulkBusy === 'counting' ? 'Checking…' : '🗑 Delete'}
+                </button>
+              </div>
+            </div>
+          )}
+
           <div style={{ position: 'relative', marginBottom: 10 }}>
             <span style={{ position: 'absolute', left: 9, top: '50%', transform: 'translateY(-50%)', fontSize: 13, color: '#9ca3af', pointerEvents: 'none' }}>🔍</span>
             <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search accounts…"
@@ -851,6 +950,21 @@ export default function Accounts() {
               <span style={{ background: '#2563eb', color: '#fff', borderRadius: 20, fontSize: 10, fontWeight: 700, padding: '1px 7px' }}>{activeAcctFilterCount}</span>
             )}
           </button>
+          {filtered.length > 0 && (
+            <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 11.5, color: '#6b7280',
+                            cursor: 'pointer', marginTop: 4 }}>
+              <input type="checkbox"
+                     checked={filtered.length > 0 && filtered.every(a => picked.has(a.id))}
+                     onChange={() => setPicked(prev => {
+                       const next = new Set(prev);
+                       const allOn = filtered.every(a => next.has(a.id));
+                       filtered.forEach(a => allOn ? next.delete(a.id) : next.add(a.id));
+                       return next;
+                     })}
+                     style={{ width: 14, height: 14, cursor: 'pointer' }} />
+              Select all on this page
+            </label>
+          )}
           <button onClick={toggleCompactList} style={{ marginTop: 8, fontSize: 11, padding: '5px 10px', borderRadius: 7, border: '1px solid #e5e7eb', background: compactList ? '#eff6ff' : '#fff', color: compactList ? '#1d4ed8' : '#6b7280', cursor: 'pointer', fontWeight: 500 }}>
             {compactList ? '▾ Compact view' : '▸ Compact view'}
           </button>
@@ -877,6 +991,11 @@ export default function Accounts() {
                 transition: 'background 0.1s',
               }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                  <input type="checkbox" checked={picked.has(a.id)}
+                         onClick={e => e.stopPropagation()}
+                         onChange={() => togglePicked(a.id)}
+                         title="Select for a bulk action"
+                         style={{ width: 15, height: 15, cursor: 'pointer', flexShrink: 0 }} />
                   <div style={{ width: 36, height: 36, borderRadius: 10, background: ac, color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 12, fontWeight: 700, flexShrink: 0, letterSpacing: '0.5px' }}>
                     {getInitials(a.name)}
                   </div>
@@ -1170,6 +1289,37 @@ export default function Accounts() {
       )}
 
       {/* ADD ACCOUNT MODAL */}
+      {confirmBulkDelete && (
+        <div onClick={() => bulkBusy !== 'delete' && setConfirmBulkDelete(null)}
+             style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.45)', display: 'flex',
+                      alignItems: 'center', justifyContent: 'center', zIndex: 1100, padding: 20 }}>
+          <div onClick={e => e.stopPropagation()}
+               style={{ background: '#fff', borderRadius: 14, padding: 22, width: 440, maxWidth: '100%' }}>
+            <div style={{ fontSize: 16, fontWeight: 700, color: '#111', marginBottom: 8 }}>
+              Delete {confirmBulkDelete.accounts} account{confirmBulkDelete.accounts === 1 ? '' : 's'}?
+            </div>
+            <div style={{ fontSize: 13, color: '#374151', lineHeight: 1.55, marginBottom: 6 }}>
+              {confirmBulkDelete.contacts > 0
+                ? <>This also deletes <b>{confirmBulkDelete.contacts} contact{confirmBulkDelete.contacts === 1 ? '' : 's'}</b> under
+                    them, along with their email history and notes.</>
+                : <>These accounts have no contacts on them.</>}
+            </div>
+            <div style={{ fontSize: 12.5, color: '#991b1b', marginBottom: 18 }}>This can’t be undone.</div>
+            <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
+              <button onClick={() => setConfirmBulkDelete(null)} disabled={bulkBusy === 'delete'}
+                      style={{ padding: '9px 16px', borderRadius: 9, border: '1px solid #e0e0e0',
+                               background: '#fff', color: '#555', fontSize: 13, cursor: 'pointer' }}>Cancel</button>
+              <button onClick={runBulkDelete} disabled={bulkBusy === 'delete'}
+                      style={{ padding: '9px 18px', borderRadius: 9, border: 'none', fontSize: 13, fontWeight: 600,
+                               background: bulkBusy === 'delete' ? '#fca5a5' : '#dc2626', color: '#fff',
+                               cursor: bulkBusy === 'delete' ? 'default' : 'pointer' }}>
+                {bulkBusy === 'delete' ? 'Deleting…' : 'Delete'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {showUpload && (
         <div onClick={() => !uploading && setShowUpload(false)}
              style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.4)', display: 'flex',
