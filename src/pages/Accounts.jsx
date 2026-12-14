@@ -241,6 +241,15 @@ export default function Accounts() {
     });
   }
   const [showAddAccount, setShowAddAccount] = useState(false);
+  // Bulk account upload: parse the file here, let the database do the matching,
+  // the territory routing and the writing.
+  const [showUpload, setShowUpload] = useState(false);
+  const [uploadRows, setUploadRows] = useState([]);
+  const [uploadName, setUploadName] = useState('');
+  const [uploadMode, setUploadMode] = useState('update');
+  const [uploading, setUploading] = useState(false);
+  const [uploadResult, setUploadResult] = useState(null);
+  const [uploadError, setUploadError] = useState('');
   const [newAcct, setNewAcct] = useState({ name: '', industry: '', country: '', linkedin_url: '', revenue_millions: '' });
   const [adding, setAdding] = useState(false);
   const [acctDupCandidates, setAcctDupCandidates] = useState([]);
@@ -545,6 +554,78 @@ export default function Accounts() {
     q.then(({ data }) => setAcctListOptions(data || []));
   }, [viewAll, canViewAll, user.id]);
 
+
+  // ── Upload accounts from a CSV ──────────────────────────────
+  const UPLOAD_ALIASES = {
+    name: ['name','company','company name','account','account name','organization','organisation'],
+    website: ['website','domain','url','web','company website','website url'],
+    industry: ['industry','sector','vertical'],
+    country: ['country','hq country','headquarters country'],
+    hq_state: ['state','hq state','region','province','county'],
+    hq_city: ['city','hq city','town'],
+    employee_count: ['employees','employee count','headcount','size','company size'],
+    annual_revenue: ['revenue','annual revenue','turnover'],
+    linkedin_url: ['linkedin','linkedin url','company linkedin'],
+    description: ['description','about','summary','notes'],
+    tier: ['tier','priority','p1/p2'],
+  };
+
+  function handleUploadFile(file) {
+    setUploadError(''); setUploadResult(null); setUploadName(file.name);
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      const { headers, rows } = parseCSV(e.target.result);
+      if (!headers.length) { setUploadError('That file has no header row.'); return; }
+      // Map each column to a field by its header, so the uploader doesn't have
+      // to match columns by hand.
+      const colToField = {};
+      headers.forEach((h, i) => {
+        const n = (h || '').toLowerCase().trim().replace(/^"|"$/g, '');
+        for (const [field, aliases] of Object.entries(UPLOAD_ALIASES)) {
+          if (aliases.includes(n)) { colToField[i] = field; break; }
+        }
+      });
+      if (!Object.values(colToField).includes('name')) {
+        setUploadError('Couldn\u2019t find a company-name column. Name it "Company" or "Name".');
+        setUploadRows([]); return;
+      }
+      const parsed = rows.map(r => {
+        const o = {};
+        Object.entries(colToField).forEach(([ci, f]) => {
+          const v = (r[parseInt(ci)] || '').trim().replace(/^"|"$/g, '');
+          if (v) o[f] = v;
+        });
+        return o;
+      }).filter(o => o.name);
+      setUploadRows(parsed);
+      if (!parsed.length) setUploadError('No rows with a company name in that file.');
+    };
+    reader.readAsText(file);
+  }
+
+  async function runUpload() {
+    if (!uploadRows.length) return;
+    setUploading(true); setUploadError('');
+    // Chunked so a large file doesn't sit on one long-running request.
+    const totals = { created: 0, updated: 0, skipped: 0, invalid: 0, held_elsewhere: 0 };
+    try {
+      for (let i = 0; i < uploadRows.length; i += 200) {
+        const { data, error } = await supabase.rpc('import_accounts', {
+          rows: uploadRows.slice(i, i + 200), p_mode: uploadMode,
+        });
+        if (error) throw error;
+        Object.keys(totals).forEach(k => { totals[k] += data?.[k] || 0; });
+      }
+      setUploadResult(totals);
+      toast.success(totals.created + ' added, ' + totals.updated + ' updated');
+      await fetchAll();
+    } catch (err) {
+      setUploadError(err.message || String(err));
+      toast.error('Upload failed: ' + (err.message || err));
+    }
+    setUploading(false);
+  }
+
   async function runAccountHygiene() {
     setHygieneOpen(true);
     setHygieneLoading(true);
@@ -722,7 +803,10 @@ export default function Accounts() {
             <button onClick={runAccountHygiene} title="Find and merge likely duplicate accounts" style={{
               padding: '6px 12px', background: '#fff', color: '#7c3aed', borderRadius: 8, marginRight: 6,
               fontSize: 12, fontWeight: 600, cursor: 'pointer', border: '1px solid #ddd6fe', letterSpacing: '0.01em',
-            }}>🧹 Hygiene</button><button onClick={() => setShowAddAccount(true)} style={{
+            }}>🧹 Hygiene</button><button onClick={() => { setShowUpload(true); setUploadRows([]); setUploadResult(null); setUploadError(''); setUploadName(''); }} title="Upload a CSV of companies" style={{
+              padding: '6px 12px', background: '#fff', color: '#2563eb', borderRadius: 8, marginRight: 6,
+              fontSize: 12, fontWeight: 600, cursor: 'pointer', border: '1px solid #dbeafe', letterSpacing: '0.01em',
+            }}>⬆ Upload accounts</button><button onClick={() => setShowAddAccount(true)} style={{
               padding: '6px 14px', background: '#2563eb', color: '#fff', borderRadius: 8,
               fontSize: 12, fontWeight: 600, cursor: 'pointer', border: 'none', letterSpacing: '0.01em',
             }}>+ Add</button>
@@ -1061,6 +1145,106 @@ export default function Accounts() {
       )}
 
       {/* ADD ACCOUNT MODAL */}
+      {showUpload && (
+        <div onClick={() => !uploading && setShowUpload(false)}
+             style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.4)', display: 'flex',
+                      alignItems: 'center', justifyContent: 'center', zIndex: 1000, padding: 20 }}>
+          <div onClick={e => e.stopPropagation()}
+               style={{ background: '#fff', borderRadius: 14, padding: 22, width: 560, maxWidth: '100%',
+                        maxHeight: '85vh', overflowY: 'auto' }}>
+            <div style={{ fontSize: 16, fontWeight: 700, color: '#111', marginBottom: 4 }}>Upload accounts</div>
+            <div style={{ fontSize: 12.5, color: '#6b7280', marginBottom: 16 }}>
+              A CSV with one company per row. Columns are matched by their headings —
+              Company, Website, Industry, Country, State, City, Employees, Revenue, LinkedIn, Tier.
+              Only the company name is required.
+            </div>
+
+            {!uploadResult && (
+              <>
+                <input type="file" accept=".csv,text/csv"
+                       onChange={e => e.target.files?.[0] && handleUploadFile(e.target.files[0])}
+                       style={{ fontSize: 13, marginBottom: 14 }} />
+
+                {uploadRows.length > 0 && (
+                  <div style={{ background: '#f8fafc', border: '1px solid #e8e8e4', borderRadius: 10,
+                                padding: 12, marginBottom: 14 }}>
+                    <div style={{ fontSize: 13, color: '#111', fontWeight: 600, marginBottom: 8 }}>
+                      {uploadRows.length} compan{uploadRows.length === 1 ? 'y' : 'ies'} ready{uploadName ? ' from ' + uploadName : ''}
+                    </div>
+                    <div style={{ fontSize: 12, color: '#6b7280' }}>
+                      First few: {uploadRows.slice(0, 3).map(r => r.name).join(', ')}{uploadRows.length > 3 ? '…' : ''}
+                    </div>
+                  </div>
+                )}
+
+                <div style={{ fontSize: 12.5, fontWeight: 600, color: '#111', marginBottom: 6 }}>
+                  If a company is already in the book
+                </div>
+                {[
+                  { key: 'update', label: 'Update it', hint: 'Fill in anything blank and refresh what the file carries. Nothing already recorded gets wiped.' },
+                  { key: 'skip', label: 'Leave it alone', hint: 'Keep the existing record exactly as it is and count it as skipped.' },
+                ].map(opt => (
+                  <label key={opt.key}
+                         style={{ display: 'flex', gap: 10, alignItems: 'flex-start', padding: '9px 11px',
+                                  borderRadius: 9, cursor: 'pointer', marginBottom: 7,
+                                  border: '1px solid ' + (uploadMode === opt.key ? '#2563eb' : '#e8e8e4'),
+                                  background: uploadMode === opt.key ? '#eff6ff' : '#fff' }}>
+                    <input type="radio" name="uploadMode" checked={uploadMode === opt.key}
+                           onChange={() => setUploadMode(opt.key)} style={{ marginTop: 2 }} />
+                    <span>
+                      <span style={{ fontSize: 13, color: '#111', fontWeight: 600 }}>{opt.label}</span>
+                      <span style={{ display: 'block', fontSize: 11.5, color: '#6b7280', marginTop: 2 }}>{opt.hint}</span>
+                    </span>
+                  </label>
+                ))}
+
+                <div style={{ fontSize: 11.5, color: '#6b7280', margin: '10px 0 16px' }}>
+                  Companies land with whoever owns that territory — a Texas row goes to the rep holding
+                  Texas, and anything with no territory match stays with you.
+                </div>
+              </>
+            )}
+
+            {uploadResult && (
+              <div style={{ background: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: 10,
+                            padding: 14, marginBottom: 14, fontSize: 13, color: '#166534' }}>
+                <div style={{ fontWeight: 700, marginBottom: 6 }}>Done</div>
+                <div>{uploadResult.created} added</div>
+                <div>{uploadResult.updated} updated</div>
+                {uploadResult.skipped > 0 && <div>{uploadResult.skipped} left alone</div>}
+                {uploadResult.invalid > 0 && <div>{uploadResult.invalid} had no company name</div>}
+                {uploadResult.held_elsewhere > 0 && (
+                  <div style={{ marginTop: 6, color: '#92400e' }}>
+                    {uploadResult.held_elsewhere} already exist somewhere else in the org under another rep.
+                  </div>
+                )}
+              </div>
+            )}
+
+            {uploadError && (
+              <div style={{ background: '#fee2e2', color: '#991b1b', borderRadius: 9, padding: '9px 11px',
+                            fontSize: 12.5, marginBottom: 14 }}>{uploadError}</div>
+            )}
+
+            <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
+              <button onClick={() => setShowUpload(false)} disabled={uploading}
+                      style={{ padding: '9px 16px', borderRadius: 9, border: '1px solid #e0e0e0',
+                               background: '#fff', color: '#555', fontSize: 13, cursor: 'pointer' }}>
+                {uploadResult ? 'Close' : 'Cancel'}
+              </button>
+              {!uploadResult && (
+                <button onClick={runUpload} disabled={uploading || !uploadRows.length}
+                        style={{ padding: '9px 18px', borderRadius: 9, border: 'none', fontSize: 13, fontWeight: 600,
+                                 background: (uploading || !uploadRows.length) ? '#cbd5e1' : '#111', color: '#fff',
+                                 cursor: (uploading || !uploadRows.length) ? 'not-allowed' : 'pointer' }}>
+                  {uploading ? 'Uploading…' : 'Upload ' + (uploadRows.length || '')}
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
       {showAddAccount && (
         <>
         <style>{'@keyframes acctModalOverlayIn { from { opacity: 0; } to { opacity: 1; } } @keyframes acctModalCardIn { from { opacity: 0; transform: scale(0.97); } to { opacity: 1; transform: scale(1); } } @media (prefers-reduced-motion: reduce) { .acct-modal-card { animation: none !important; } }'}</style>
