@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../context/AuthContext';
-import { ALL_US_STATES, ALL_COUNTRIES } from '../constants/territoryGeo';
+import { ALL_US_STATES, ALL_COUNTRIES, REGIONS_BY_COUNTRY } from '../constants/territoryGeo';
 
 const ROLE_COLORS = { admin:'#7c3aed', 'sub-admin':'#2563eb', owner:'#059669' };
 
@@ -151,7 +151,10 @@ export function TerritoriesAdmin({ hierarchy }) {
   // every country, regardless of whether any account exists there yet),
   // owner is a separate dropdown. This replaces the old per-row "pick a user
   // from a dropdown next to each territory" pattern.
-  const [assignKey, setAssignKey] = useState('');     // "state:California" / "country:India"
+  // Country first, then an optional region inside it. Countries we don't slice
+  // by region have the region dropdown disabled entirely.
+  const [assignCountry, setAssignCountry] = useState('');
+  const [assignRegion, setAssignRegion] = useState('');   // '' means the whole country
   const [assignOwnerId, setAssignOwnerId] = useState('');
   const [assigning, setAssigning] = useState(false);
 
@@ -168,7 +171,7 @@ export function TerritoriesAdmin({ hierarchy }) {
 
   useEffect(() => { load(); }, []);
 
-  function rowKey(r) { return `${r.unit_type}:${r.unit_value}`; }
+  function rowKey(r) { return `${r.unit_type}:${r.country || ''}:${r.unit_value}`; }
 
   function ownerName(id) {
     if (!id) return null;
@@ -176,27 +179,41 @@ export function TerritoriesAdmin({ hierarchy }) {
     return h ? h.full_name : id;
   }
 
+  const regionsFor = (c) => REGIONS_BY_COUNTRY[c] || null;
+
   async function submitAssign() {
-    if (!assignKey || !assignOwnerId) return;
-    const [unit_type, ...rest] = assignKey.split(':');
-    const unit_value = rest.join(':');
+    if (!assignCountry || !assignOwnerId) return;
+    const unit_type = assignRegion ? 'state' : 'country';
+    const unit_value = assignRegion || assignCountry;
     setAssigning(true);
-    const { error: err } = await supabase.rpc('reassign_territory', {
-      moves: [{ unit_type, unit_value, new_owner_id: assignOwnerId }],
+    const { data, error: err } = await supabase.rpc('reassign_territory', {
+      moves: [{ unit_type, unit_value, country: assignCountry, new_owner_id: assignOwnerId }],
     });
     if (err) {
       setError(err.message);
       toast.error(`Couldn't assign ${unit_value}: ${err.message}`);
     } else {
-      toast.success(`${unit_value} assigned to ${ownerName(assignOwnerId) || 'owner'}`);
-      setAssignKey('');
-      setAssignOwnerId('');
+      const r = data?.results?.[0];
+      const merged = r?.merged || 0;
+      toast.success(
+        `${unit_value} assigned to ${ownerName(assignOwnerId) || 'owner'}` +
+        (r ? ` — ${r.moved} account${r.moved === 1 ? '' : 's'} moved` : '') +
+        (merged ? `, ${merged} merged into records they already had` : '')
+      );
+      if (merged && r?.merged_names?.length) {
+        toast.message('Merged duplicates', { description: r.merged_names.join(', ') });
+      }
+      setAssignCountry(''); setAssignRegion(''); setAssignOwnerId('');
       await load();
     }
     setAssigning(false);
   }
 
-  const filteredRows = rows.filter(r => !search.trim() || r.unit_value.toLowerCase().includes(search.trim().toLowerCase()));
+  const filteredRows = rows.filter(r => {
+    const q = search.trim().toLowerCase();
+    if (!q) return true;
+    return r.unit_value.toLowerCase().includes(q) || (r.country || '').toLowerCase().includes(q);
+  });
 
   const totalsByOwner = {};
   rows.forEach(r => {
@@ -217,17 +234,28 @@ export function TerritoriesAdmin({ hierarchy }) {
         <div style={{ fontSize: 13, fontWeight: 600, color: '#111', marginBottom: 10 }}>Assign a territory</div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
           <select
-            value={assignKey}
-            onChange={e => setAssignKey(e.target.value)}
-            style={{ flex: '1 1 240px', minWidth: 220, padding: '9px 10px', borderRadius: 8, border: '0.5px solid #e0e0dd', fontSize: 13, color: assignKey ? '#111' : '#999' }}
+            value={assignCountry}
+            onChange={e => { setAssignCountry(e.target.value); setAssignRegion(''); }}
+            style={{ flex: '1 1 200px', minWidth: 180, padding: '9px 10px', borderRadius: 8, border: '0.5px solid #e0e0dd', fontSize: 13, color: assignCountry ? '#111' : '#999' }}
           >
-            <option value="">Select a state or country…</option>
-            <optgroup label="US States">
-              {ALL_US_STATES.map(s => <option key={`state:${s}`} value={`state:${s}`}>{s}</option>)}
-            </optgroup>
-            <optgroup label="Countries">
-              {ALL_COUNTRIES.map(c => <option key={`country:${c}`} value={`country:${c}`}>{c}</option>)}
-            </optgroup>
+            <option value="">Select a country…</option>
+            {ALL_COUNTRIES.map(c => <option key={c} value={c}>{c}</option>)}
+          </select>
+
+          <select
+            value={assignRegion}
+            onChange={e => setAssignRegion(e.target.value)}
+            disabled={!regionsFor(assignCountry)}
+            title={assignCountry && !regionsFor(assignCountry) ? `${assignCountry} is assigned as a whole country` : undefined}
+            style={{ flex: '1 1 200px', minWidth: 180, padding: '9px 10px', borderRadius: 8, border: '0.5px solid #e0e0dd', fontSize: 13,
+                     background: regionsFor(assignCountry) ? '#fff' : '#f5f5f4',
+                     cursor: regionsFor(assignCountry) ? 'pointer' : 'not-allowed',
+                     color: assignRegion ? '#111' : '#999' }}
+          >
+            <option value="">
+              {regionsFor(assignCountry) ? 'Entire country' : 'Whole country only'}
+            </option>
+            {(regionsFor(assignCountry) || []).map(r => <option key={r} value={r}>{r}</option>)}
           </select>
 
           <select
@@ -241,13 +269,13 @@ export function TerritoriesAdmin({ hierarchy }) {
 
           <button
             onClick={submitAssign}
-            disabled={assigning || !assignKey || !assignOwnerId}
+            disabled={assigning || !assignCountry || !assignOwnerId}
             style={{
               padding: '9px 18px', borderRadius: 8, fontSize: 13, fontWeight: 600,
-              cursor: (assigning || !assignKey || !assignOwnerId) ? 'not-allowed' : 'pointer',
+              cursor: (assigning || !assignCountry || !assignOwnerId) ? 'not-allowed' : 'pointer',
               border: 'none',
-              background: (assigning || !assignKey || !assignOwnerId) ? '#e5e5e5' : '#111',
-              color: (assigning || !assignKey || !assignOwnerId) ? '#999' : '#fff',
+              background: (assigning || !assignCountry || !assignOwnerId) ? '#e5e5e5' : '#111',
+              color: (assigning || !assignCountry || !assignOwnerId) ? '#999' : '#fff',
             }}
           >
             {assigning ? 'Assigning…' : 'Assign'}
@@ -274,18 +302,19 @@ export function TerritoriesAdmin({ hierarchy }) {
         <div style={{ textAlign: 'center', padding: 48, color: '#aaa' }}>Loading…</div>
       ) : (
         <div style={{ background: '#fff', border: '0.5px solid #e8e8e4', borderRadius: 12, overflow: 'hidden' }}>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 90px 100px 1fr', gap: 12, padding: '10px 16px', background: '#f8f9fa', fontSize: 11, fontWeight: 600, color: '#888', textTransform: 'uppercase', letterSpacing: 0.3 }}>
-            <span>Territory</span><span>Type</span><span>Accounts</span><span>Current owner</span>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 140px 90px 100px 1fr', gap: 12, padding: '10px 16px', background: '#f8f9fa', fontSize: 11, fontWeight: 600, color: '#888', textTransform: 'uppercase', letterSpacing: 0.3 }}>
+            <span>Territory</span><span>Country</span><span>Type</span><span>Accounts</span><span>Current owner</span>
           </div>
           {filteredRows.map(r => {
             const key = rowKey(r);
             const ownerTotal = r.owner_id ? totalsByOwner[r.owner_id] : 0;
             const overState = r.unit_type === 'state' && Number(r.account_count) > P1_SOFT_CAP_STATE;
             return (
-              <div key={key} style={{ display: 'grid', gridTemplateColumns: '1fr 90px 100px 1fr', gap: 12, alignItems: 'center', padding: '10px 16px', borderTop: '0.5px solid #f0f0ee' }}>
+              <div key={key} style={{ display: 'grid', gridTemplateColumns: '1fr 140px 90px 100px 1fr', gap: 12, alignItems: 'center', padding: '10px 16px', borderTop: '0.5px solid #f0f0ee' }}>
                 <span style={{ fontSize: 13, color: '#111', fontWeight: 500 }}>{r.unit_value}</span>
+                <span style={{ fontSize: 12, color: '#777' }}>{r.unit_type === 'state' ? (r.country || '—') : '—'}</span>
                 <span style={{ fontSize: 11, fontWeight: 600, padding: '2px 8px', borderRadius: 10, width: 'fit-content', background: r.unit_type === 'state' ? '#e0edff' : '#ede9fe', color: r.unit_type === 'state' ? '#2563eb' : '#7c3aed' }}>
-                  {r.unit_type === 'state' ? 'State' : 'Country'}
+                  {r.unit_type === 'state' ? 'Region' : 'Country'}
                 </span>
                 <span style={{ fontSize: 13, color: overState ? '#d97706' : '#555' }}>
                   {r.account_count}{overState ? ' ⚠️' : ''}
@@ -303,9 +332,9 @@ export function TerritoriesAdmin({ hierarchy }) {
       )}
 
       <p style={{ fontSize: 11, color: '#bbb', marginTop: 12 }}>
-        This list only shows territories that already have at least one account in them — a territory you assign above
-        with no accounts yet won't appear here until one does. "Accounts" is every account currently in that territory
-        (US state, or country outside the US). ⚠️ flags a state over the ~200-account guideline, or an owner over the
+        A country row counts only the accounts no region assignment has already claimed — assign a region to someone
+        and it comes out of that country's total, because the more specific assignment always wins. Regions are
+        available for the United States, Canada, Australia and India; every other country is assigned whole. ⚠️ flags a state over the ~200-account guideline, or an owner over the
         ~400-account guideline across their whole portfolio — these are soft signals only, nothing is blocked.
       </p>
     </div>
