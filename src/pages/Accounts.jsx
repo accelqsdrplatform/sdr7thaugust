@@ -722,8 +722,10 @@ export default function Accounts() {
   async function runBulkDelete() {
     const ids = [...picked];
     setBulkBusy('delete');
-    const { error: cErr } = await supabase.from('contacts').delete().in('account_id', ids);
-    if (cErr) { setBulkBusy(''); toast.error(cErr.message); return; }
+    for (let i = 0; i < ids.length; i += 100) {
+      const { error: cErr } = await supabase.from('contacts').delete().in('account_id', ids.slice(i, i + 100));
+      if (cErr) { setBulkBusy(''); toast.error(cErr.message); return; }
+    }
     const { error } = await supabase.from('accounts').delete().in('id', ids);
     setBulkBusy('');
     setConfirmBulkDelete(null);

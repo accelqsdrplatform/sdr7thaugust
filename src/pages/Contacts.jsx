@@ -428,7 +428,8 @@ export default function Contacts() {
   }
 
   async function deleteContact(id) {
-    await supabase.from('contacts').delete().eq('id', id).eq('owner_id', user.id);
+    const { error } = await supabase.from('contacts').delete().eq('id', id).eq('owner_id', user.id);
+    if (error) { toast.error('Could not delete: ' + error.message); return; }
     setDeleteConfirm(null);
     fetchContacts();
   }
@@ -436,15 +437,27 @@ export default function Contacts() {
   async function bulkDeleteContacts() {
     setBulkDeleting(true);
     const ids = Array.from(selected);
-    await supabase.from('contacts').delete().in('id', ids).eq('owner_id', user.id);
+    // Sent in batches: a few hundred ids in one request makes a URL long
+    // enough for the server to reject, which used to fail silently and look
+    // like "delete does nothing".
+    let removed = 0, failed = null;
+    for (let i = 0; i < ids.length; i += 100) {
+      const chunk = ids.slice(i, i + 100);
+      const { error } = await supabase.from('contacts').delete().in('id', chunk).eq('owner_id', user.id);
+      if (error) { failed = error; break; }
+      removed += chunk.length;
+    }
     setBulkDeleting(false);
     setBulkDeleteConfirm(false);
     setSelected(new Set());
     fetchContacts();
+    if (failed) toast.error('Stopped after ' + removed + ' of ' + ids.length + ': ' + failed.message);
+    else toast.success(removed + ' contact' + (removed === 1 ? '' : 's') + ' deleted');
   }
 
   async function clearAllContacts() {
-    await supabase.from('contacts').delete().eq('owner_id', user.id);
+    const { error } = await supabase.from('contacts').delete().eq('owner_id', user.id);
+    if (error) { toast.error('Could not clear contacts: ' + error.message); return; }
     setShowClearConfirm(false);
     fetchContacts();
   }
