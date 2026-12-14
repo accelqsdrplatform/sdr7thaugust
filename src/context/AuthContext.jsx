@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useState, useCallback } from 'react';
-import { supabase } from '../lib/supabase';
+import { supabase, setWritesBlocked } from '../lib/supabase';
 import { getUserRole } from '../lib/auth';
 
 const AuthContext = createContext(null);
@@ -90,7 +90,7 @@ export function AuthProvider({ children }) {
   // Once we know the real profile, drop any stale "view as" state that
   // shouldn't exist (e.g. the real user is no longer an admin).
   useEffect(() => {
-    if (!loading && profile && profile.role !== 'admin' && viewingAs) {
+    if (!loading && profile && profile.role !== 'admin' && profile.role !== 'sub-admin' && viewingAs) {
       setViewingAs(null);
       try { sessionStorage.removeItem(VIEW_AS_KEY); } catch {}
     }
@@ -101,9 +101,16 @@ export function AuthProvider({ children }) {
   // page — Dashboard, Sidebar, Contacts, FollowUps, Activity, etc. — renders
   // exactly as it would for them, since they all key off useAuth()'s user/profile.
   async function viewAsUser(targetId, targetEmail) {
-    if (!profile || profile.role !== 'admin') return { error: 'Only admins can do this' };
+    if (!profile || (profile.role !== 'admin' && profile.role !== 'sub-admin')) {
+      return { error: 'Only admins and sub-admins can do this' };
+    }
     const targetProfile = await getUserRole(targetId);
     if (!targetProfile) return { error: 'Could not load that user\u2019s profile' };
+    // A sub-admin may only look at someone who reports to them, and only ever
+    // as a spectator — see readOnlyView below.
+    if (profile.role === 'sub-admin' && targetProfile.reports_to !== user?.id) {
+      return { error: 'You can only view people who report to you' };
+    }
     const next = { id: targetId, email: targetEmail, profile: targetProfile };
     setViewingAs(next);
     try { sessionStorage.setItem(VIEW_AS_KEY, JSON.stringify(next)); } catch {}
@@ -122,6 +129,17 @@ export function AuthProvider({ children }) {
   const effectiveUser = viewingAs ? { ...user, id: viewingAs.id, email: viewingAs.email } : user;
   const effectiveProfile = viewingAs ? viewingAs.profile : profile;
 
+  // A sub-admin's view-as is a spectator seat: they can open every page the
+  // person sees, and change nothing. An admin's view-as keeps its existing
+  // behaviour.
+  const readOnlyView = !!viewingAs && profile?.role === 'sub-admin';
+  useEffect(() => {
+    setWritesBlocked(readOnlyView, readOnlyView
+      ? 'Read-only — you\u2019re viewing as ' + (viewingAs?.profile?.full_name || 'another user') + '.'
+      : undefined);
+    return () => setWritesBlocked(false);
+  }, [readOnlyView, viewingAs?.profile?.full_name]);
+
   // MFA is enforced against the real logged-in session, never the "view as"
   // target — view-as is a read-only admin preview, not a session swap.
   const mfaEnrolled = !!aal && aal.nextLevel === 'aal2';
@@ -135,6 +153,7 @@ export function AuthProvider({ children }) {
       realUser: user,
       realProfile: profile,
       viewingAs,
+      readOnlyView,
       viewAsUser,
       exitViewAs,
       aal,
