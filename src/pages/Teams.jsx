@@ -206,7 +206,21 @@ export function TerritoriesAdmin({ hierarchy }) {
 
   useEffect(() => { load(); }, []);
 
-  function rowKey(r) { return `${r.unit_type}:${r.country || ''}:${r.unit_value}`; }
+  function rowKey(r) {
+    return `${r.unit_type}:${r.country || ''}:${r.unit_value}:${r.name_from || ''}-${r.name_to || ''}:${r.industry || ''}`;
+  }
+
+  // How a country is carved up, in words: a letter range, an industry, or
+  // neither. '~' is the internal marker for digits and symbols.
+  function scopeLabel(r) {
+    const bits = [];
+    if (r.name_from) {
+      const to = r.name_to === '~' ? 'Z + numbers' : (r.name_to || 'Z');
+      bits.push(`${r.name_from}–${to}`);
+    }
+    if (r.industry) bits.push(r.industry);
+    return bits.join(' · ');
+  }
 
   function ownerName(id) {
     if (!id) return null;
@@ -247,7 +261,8 @@ export function TerritoriesAdmin({ hierarchy }) {
   const filteredRows = rows.filter(r => {
     const q = search.trim().toLowerCase();
     if (!q) return true;
-    return r.unit_value.toLowerCase().includes(q) || (r.country || '').toLowerCase().includes(q);
+    return r.unit_value.toLowerCase().includes(q) || (r.country || '').toLowerCase().includes(q)
+      || (r.industry || '').toLowerCase().includes(q);
   });
 
   const totalsByOwner = {};
@@ -337,17 +352,18 @@ export function TerritoriesAdmin({ hierarchy }) {
         <div style={{ textAlign: 'center', padding: 48, color: '#aaa' }}>Loading…</div>
       ) : (
         <div style={{ background: '#fff', border: '0.5px solid #e8e8e4', borderRadius: 12, overflow: 'hidden' }}>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 140px 90px 100px 1fr', gap: 12, padding: '10px 16px', background: '#f8f9fa', fontSize: 11, fontWeight: 600, color: '#888', textTransform: 'uppercase', letterSpacing: 0.3 }}>
-            <span>Territory</span><span>Country</span><span>Type</span><span>Accounts</span><span>Current owner</span>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 140px 150px 90px 100px 1fr', gap: 12, padding: '10px 16px', background: '#f8f9fa', fontSize: 11, fontWeight: 600, color: '#888', textTransform: 'uppercase', letterSpacing: 0.3 }}>
+            <span>Territory</span><span>Country</span><span>Scope</span><span>Type</span><span>Accounts</span><span>Current owner</span>
           </div>
           {filteredRows.map(r => {
             const key = rowKey(r);
             const ownerTotal = r.owner_id ? totalsByOwner[r.owner_id] : 0;
             const overState = r.unit_type === 'state' && Number(r.account_count) > P1_SOFT_CAP_STATE;
             return (
-              <div key={key} style={{ display: 'grid', gridTemplateColumns: '1fr 140px 90px 100px 1fr', gap: 12, alignItems: 'center', padding: '10px 16px', borderTop: '0.5px solid #f0f0ee' }}>
+              <div key={key} style={{ display: 'grid', gridTemplateColumns: '1fr 140px 150px 90px 100px 1fr', gap: 12, alignItems: 'center', padding: '10px 16px', borderTop: '0.5px solid #f0f0ee' }}>
                 <span style={{ fontSize: 13, color: '#111', fontWeight: 500 }}>{r.unit_value}</span>
                 <span style={{ fontSize: 12, color: '#777' }}>{r.unit_type === 'state' ? (r.country || '—') : '—'}</span>
+                <span style={{ fontSize: 12, color: scopeLabel(r) ? '#7c3aed' : '#ccc' }}>{scopeLabel(r) || 'Whole country'}</span>
                 <span style={{ fontSize: 11, fontWeight: 600, padding: '2px 8px', borderRadius: 10, width: 'fit-content', background: r.unit_type === 'state' ? '#e0edff' : '#ede9fe', color: r.unit_type === 'state' ? '#2563eb' : '#7c3aed' }}>
                   {r.unit_type === 'state' ? 'Region' : 'Country'}
                 </span>
