@@ -630,15 +630,21 @@ export default function Accounts() {
   }
 
   function downloadSampleCsv() {
+    // Every column the importer reads, with rows chosen to show the awkward
+    // cases: a blank state, a quoted revenue containing a comma, a row with
+    // only the two required columns, and both tiers.
     const sample = [
-      'Company,Website,Industry,Country,State,City,Employees,Revenue,LinkedIn,Tier',
-      'Infosys,infosys.com,IT Services,India,Karnataka,Bengaluru,300000,18B,https://linkedin.com/company/infosys,P1',
-      'Volvo Cars,volvocars.com,Automobiles,Sweden,,Gothenburg,43000,"$42,000M",https://linkedin.com/company/volvo-cars,P2',
-      'Fidelity International,fidelityinternational.com,Asset Management,United Kingdom,,London,9000,,,P1',
+      'Company,Website,Industry,Country,State,City,Employees,Revenue,LinkedIn,Tier,Description',
+      'Infosys,infosys.com,IT Services,India,Karnataka,Bengaluru,300000,"$18,562M",https://linkedin.com/company/infosys,P1,Global IT services and consulting',
+      'Volvo Cars,volvocars.com,Automobiles,Sweden,,Gothenburg,43000,"$42,000M",https://linkedin.com/company/volvo-cars,P2,Premium car maker; large in-house software org',
+      'Telstra,telstra.com.au,Diversified Telecommunication Services,Australia,Victoria,Melbourne,31000,"$16,000M",https://linkedin.com/company/telstra,P1,Largest Australian telco',
+      'Fidelity International,fidelityinternational.com,Capital Markets,United Kingdom,,London,9000,,,P1,Asset manager running a large legacy test estate',
+      'Shopify,shopify.com,Software,Canada,Ontario,Ottawa,8300,"$7,060M",https://linkedin.com/company/shopify,P2,',
+      'Acme Robotics,acmerobotics.com,,,,,,,,,',
     ].join('\n');
     const url = URL.createObjectURL(new Blob([sample], { type: 'text/csv;charset=utf-8;' }));
     const a = document.createElement('a');
-    a.href = url; a.download = 'accounts-sample.csv'; a.click();
+    a.href = url; a.download = 'accelq-accounts-sample.csv'; a.click();
     URL.revokeObjectURL(url);
   }
 
@@ -1352,11 +1358,20 @@ export default function Accounts() {
                style={{ background: '#fff', borderRadius: 14, padding: 22, width: 560, maxWidth: '100%',
                         maxHeight: '85vh', overflowY: 'auto' }}>
             <div style={{ fontSize: 16, fontWeight: 700, color: '#111', marginBottom: 4 }}>Upload accounts</div>
-            <div style={{ fontSize: 12.5, color: '#6b7280', marginBottom: 10 }}>
-              A CSV with one company per row. Columns are matched by their headings —
-              Company, Website, Industry, Country, State, City, Employees, Revenue, LinkedIn, Tier.
-              <b style={{ color: '#111' }}> Company and Website are both required</b> — the domain is
-              what duplicates are matched on across the whole org.
+            <div style={{ fontSize: 12.5, color: '#6b7280', marginBottom: 10, lineHeight: 1.6 }}>
+              One company per row. Columns are matched by their headings, in any order —
+              extra columns are ignored, so an export from somewhere else usually works as-is.
+              <div style={{ marginTop: 8, color: '#111' }}><b>Required:</b> Company, Website</div>
+              <div style={{ marginTop: 2 }}>
+                <b style={{ color: '#111' }}>Optional:</b> Industry, Country, State, City,
+                Employees, Revenue, LinkedIn, Tier, Description
+              </div>
+              <ul style={{ margin: '8px 0 0', paddingLeft: 18 }}>
+                <li>The website is how duplicates are spotted — rows without one are left out.</li>
+                <li>Country and State decide the owner: a Texas row goes to whoever holds Texas.</li>
+                <li>Tier takes P1 or P2; anything else becomes P1.</li>
+                <li>Country spellings are tidied on the way in (USA, UK, UAE and so on).</li>
+              </ul>
             </div>
             <button onClick={downloadSampleCsv}
                     style={{ padding: '6px 11px', borderRadius: 8, border: '1px solid #dbeafe', background: '#eff6ff',
