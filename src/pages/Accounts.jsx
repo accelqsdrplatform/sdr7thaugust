@@ -268,7 +268,16 @@ export default function Accounts() {
     let accountIdsScope = null;
     if (!viewAll || !canViewAll) {
       const { data: myContacts } = await supabase.from('contacts').select('account_id').eq('owner_id', user.id).not('account_id', 'is', null);
-      accountIdsScope = [...new Set((myContacts || []).map(c => c.account_id))];
+      // Accounts this rep owns count as theirs even with no contacts on them yet
+      // -- otherwise a company they just added or uploaded is invisible until
+      // somebody puts a contact under it.
+      let ownedIds = [];
+      for (let from = 0; ; from += 1000) {
+        const { data: owned } = await supabase.from('accounts').select('id').eq('owner_id', user.id).range(from, from + 999);
+        ownedIds = ownedIds.concat((owned || []).map(a => a.id));
+        if (!owned || owned.length < 1000) break;
+      }
+      accountIdsScope = [...new Set([...(myContacts || []).map(c => c.account_id), ...ownedIds])];
       if (accountIdsScope.length === 0) {
         setAccounts([]);
         setTotalCount(0);
@@ -469,7 +478,15 @@ export default function Accounts() {
     let accountIdsScope = null;
     if (!viewAll || !canViewAll) {
       const { data: myContacts } = await supabase.from('contacts').select('account_id').eq('owner_id', user.id).not('account_id', 'is', null);
-      accountIdsScope = [...new Set((myContacts || []).map(c => c.account_id))];
+      // Same scoping as fetchAll: an account this rep owns belongs to their book
+      // whether or not a contact sits under it yet.
+      let ownedIds = [];
+      for (let from = 0; ; from += 1000) {
+        const { data: owned } = await supabase.from('accounts').select('id').eq('owner_id', user.id).range(from, from + 999);
+        ownedIds = ownedIds.concat((owned || []).map(a => a.id));
+        if (!owned || owned.length < 1000) break;
+      }
+      accountIdsScope = [...new Set([...(myContacts || []).map(c => c.account_id), ...ownedIds])];
       if (accountIdsScope.length === 0) {
         setSizeBandCounts(SIZE_BANDS.map(b => ({ ...b, count: 0 })).concat([{ key: 'unparsed', label: 'Unparsed / unknown', count: 0 }]));
         setSizeBandLoading(false);
@@ -800,15 +817,23 @@ export default function Accounts() {
               <div style={{ fontSize: 11, color: '#9ca3af', marginTop: 1 }}>{filtered.length} of {accounts.length} companies</div>
             </div>
             
+          </div>
+
+          {/* The panel is only 300px wide, so the actions get their own row and
+              wrap rather than running off the edge. */}
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 12 }}>
             <button onClick={runAccountHygiene} title="Find and merge likely duplicate accounts" style={{
-              padding: '6px 12px', background: '#fff', color: '#7c3aed', borderRadius: 8, marginRight: 6,
-              fontSize: 12, fontWeight: 600, cursor: 'pointer', border: '1px solid #ddd6fe', letterSpacing: '0.01em',
-            }}>🧹 Hygiene</button><button onClick={() => { setShowUpload(true); setUploadRows([]); setUploadResult(null); setUploadError(''); setUploadName(''); }} title="Upload a CSV of companies" style={{
-              padding: '6px 12px', background: '#fff', color: '#2563eb', borderRadius: 8, marginRight: 6,
-              fontSize: 12, fontWeight: 600, cursor: 'pointer', border: '1px solid #dbeafe', letterSpacing: '0.01em',
-            }}>⬆ Upload accounts</button><button onClick={() => setShowAddAccount(true)} style={{
-              padding: '6px 14px', background: '#2563eb', color: '#fff', borderRadius: 8,
-              fontSize: 12, fontWeight: 600, cursor: 'pointer', border: 'none', letterSpacing: '0.01em',
+              padding: '6px 11px', background: '#fff', color: '#7c3aed', borderRadius: 8,
+              fontSize: 11.5, fontWeight: 600, cursor: 'pointer', border: '1px solid #ddd6fe', whiteSpace: 'nowrap',
+            }}>🧹 Hygiene</button>
+            <button onClick={() => { setShowUpload(true); setUploadRows([]); setUploadResult(null); setUploadError(''); setUploadName(''); }}
+                    title="Upload a CSV of companies" style={{
+              padding: '6px 11px', background: '#fff', color: '#2563eb', borderRadius: 8,
+              fontSize: 11.5, fontWeight: 600, cursor: 'pointer', border: '1px solid #dbeafe', whiteSpace: 'nowrap',
+            }}>⬆ Upload</button>
+            <button onClick={() => setShowAddAccount(true)} style={{
+              padding: '6px 13px', background: '#2563eb', color: '#fff', borderRadius: 8,
+              fontSize: 11.5, fontWeight: 600, cursor: 'pointer', border: 'none', whiteSpace: 'nowrap',
             }}>+ Add</button>
           </div>
           <div style={{ position: 'relative', marginBottom: 10 }}>
