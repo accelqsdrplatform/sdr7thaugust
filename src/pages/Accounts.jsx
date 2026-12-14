@@ -268,28 +268,30 @@ export default function Accounts() {
   const [sizeBandCounts, setSizeBandCounts] = useState(null);
   const [sizeBandLoading, setSizeBandLoading] = useState(false);
 
+  // One place that decides what "my accounts" means, used by the list and by
+  // the size rollup so they can never drift apart.
+  const scopeToMyBook = useCallback((q, foreignIds) => {
+    if (viewAll && canViewAll) return q;
+    if (foreignIds && foreignIds.length) {
+      return q.or('owner_id.eq.' + user.id + ',id.in.(' + foreignIds.join(',') + ')');
+    }
+    return q.eq('owner_id', user.id);
+  }, [viewAll, canViewAll, user.id]);
+
   const fetchAll = useCallback(async () => {
     setLoading(true);
-    let accountIdsScope = null;
+    // Scope to this rep's own book by owner, not by a list of ids. Sending
+    // hundreds of account ids in one request makes a URL long enough for the
+    // server to reject, which is why reps with big books saw a stale or empty
+    // list after adding an account. The rare account holding their contacts
+    // that somebody else owns is OR'd in separately.
+    let foreignAccountIds = [];
     if (!viewAll || !canViewAll) {
-      const { data: myContacts } = await supabase.from('contacts').select('account_id').eq('owner_id', user.id).not('account_id', 'is', null);
-      // Accounts this rep owns count as theirs even with no contacts on them yet
-      // -- otherwise a company they just added or uploaded is invisible until
-      // somebody puts a contact under it.
-      let ownedIds = [];
-      for (let from = 0; ; from += 1000) {
-        const { data: owned } = await supabase.from('accounts').select('id').eq('owner_id', user.id).range(from, from + 999);
-        ownedIds = ownedIds.concat((owned || []).map(a => a.id));
-        if (!owned || owned.length < 1000) break;
-      }
-      accountIdsScope = [...new Set([...(myContacts || []).map(c => c.account_id), ...ownedIds])];
-      if (accountIdsScope.length === 0) {
-        setAccounts([]);
-        setTotalCount(0);
-        setContactsByAccount({});
-        setLoading(false);
-        return;
-      }
+      const { data: myContacts } = await supabase.from('contacts')
+        .select('account_id, accounts!inner(id, owner_id)')
+        .eq('owner_id', user.id).not('account_id', 'is', null)
+        .neq('accounts.owner_id', user.id).limit(200);
+      foreignAccountIds = [...new Set((myContacts || []).map(c => c.account_id))];
     }
 
     // "No Follow-up Added" filter: resolve which accounts already had a
@@ -311,7 +313,7 @@ export default function Accounts() {
     // accounts_with_stats view, which precomputes score/contact_count/signal flags
     // so we never pull the whole accounts or contacts table into the browser.
     let q = supabase.from('accounts_with_stats').select('*', { count: 'exact' });
-    if (accountIdsScope) q = q.in('id', accountIdsScope); if (tierFilter && tierFilter !== 'ALL') q = q.eq('tier', tierFilter);
+    q = scopeToMyBook(q, foreignAccountIds); if (tierFilter && tierFilter !== 'ALL') q = q.eq('tier', tierFilter);
     if (startedAccountIds && startedAccountIds.length > 0) q = q.not('id', 'in', '(' + startedAccountIds.join(',') + ')');
 
     // List filter: narrow to accounts that have at least one contact in the
@@ -480,23 +482,18 @@ export default function Accounts() {
   // echo back whichever bucket is already selected.
   const fetchSizeBands = useCallback(async () => {
     setSizeBandLoading(true);
-    let accountIdsScope = null;
+    // Scope to this rep's own book by owner, not by a list of ids. Sending
+    // hundreds of account ids in one request makes a URL long enough for the
+    // server to reject, which is why reps with big books saw a stale or empty
+    // list after adding an account. The rare account holding their contacts
+    // that somebody else owns is OR'd in separately.
+    let foreignAccountIds = [];
     if (!viewAll || !canViewAll) {
-      const { data: myContacts } = await supabase.from('contacts').select('account_id').eq('owner_id', user.id).not('account_id', 'is', null);
-      // Same scoping as fetchAll: an account this rep owns belongs to their book
-      // whether or not a contact sits under it yet.
-      let ownedIds = [];
-      for (let from = 0; ; from += 1000) {
-        const { data: owned } = await supabase.from('accounts').select('id').eq('owner_id', user.id).range(from, from + 999);
-        ownedIds = ownedIds.concat((owned || []).map(a => a.id));
-        if (!owned || owned.length < 1000) break;
-      }
-      accountIdsScope = [...new Set([...(myContacts || []).map(c => c.account_id), ...ownedIds])];
-      if (accountIdsScope.length === 0) {
-        setSizeBandCounts(SIZE_BANDS.map(b => ({ ...b, count: 0 })).concat([{ key: 'unparsed', label: 'Unparsed / unknown', count: 0 }]));
-        setSizeBandLoading(false);
-        return;
-      }
+      const { data: myContacts } = await supabase.from('contacts')
+        .select('account_id, accounts!inner(id, owner_id)')
+        .eq('owner_id', user.id).not('account_id', 'is', null)
+        .neq('accounts.owner_id', user.id).limit(200);
+      foreignAccountIds = [...new Set((myContacts || []).map(c => c.account_id))];
     }
 
     let sizeBandListAccountIds = [];
@@ -507,7 +504,7 @@ export default function Accounts() {
 
     function baseQuery() {
       let q = supabase.from('accounts_with_stats').select('*', { count: 'exact', head: true });
-      if (accountIdsScope) q = q.in('id', accountIdsScope); if (tierFilter && tierFilter !== 'ALL') q = q.eq('tier', tierFilter);
+      q = scopeToMyBook(q, foreignAccountIds); if (tierFilter && tierFilter !== 'ALL') q = q.eq('tier', tierFilter);
       if (acctListFilter) q = q.in('id', sizeBandListAccountIds.length ? sizeBandListAccountIds : ['00000000-0000-0000-0000-000000000000']);
       if (filterBy === 'legacy') q = q.eq('has_legacy_tool', true);
       if (filterBy === 'hiring') q = q.eq('is_hiring_qa', true);
