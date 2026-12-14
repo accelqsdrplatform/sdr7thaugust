@@ -576,10 +576,10 @@ export default function Accounts() {
 
   // ── Upload accounts from a CSV ──────────────────────────────
   const UPLOAD_ALIASES = {
-    name: ['name','company','company name','account','account name','organization','organisation'],
-    website: ['website','domain','url','web','company website','website url'],
+    name: ['name','name*','company','company*','company name','account','account name','organization','organisation'],
+    website: ['website','website*','domain','domain*','url','web','company website','website url'],
     industry: ['industry','sector','vertical'],
-    country: ['country','hq country','headquarters country'],
+    country: ['country','country*','hq country','headquarters','headquarters country','hq'],
     hq_state: ['state','hq state','region','province','county'],
     hq_city: ['city','hq city','town'],
     employee_count: ['employees','employee count','headcount','size','company size'],
@@ -630,17 +630,19 @@ export default function Accounts() {
   }
 
   function downloadSampleCsv() {
-    // Every column the importer reads, with rows chosen to show the awkward
-    // cases: a blank state, a quoted revenue containing a comma, a row with
-    // only the two required columns, and both tiers.
+    // Company, Website and Country are required - the domain is how duplicates
+    // are caught, and the headquarters country is what decides whose territory
+    // an account lands in. Rows chosen to show the awkward cases: a blank
+    // state, a quoted revenue containing a comma, a row carrying only the
+    // three required columns, and both tiers.
     const sample = [
-      'Company,Website,Industry,Country,State,City,Employees,Revenue,LinkedIn,Tier,Description',
-      'Infosys,infosys.com,IT Services,India,Karnataka,Bengaluru,300000,"$18,562M",https://linkedin.com/company/infosys,P1,Global IT services and consulting',
-      'Volvo Cars,volvocars.com,Automobiles,Sweden,,Gothenburg,43000,"$42,000M",https://linkedin.com/company/volvo-cars,P2,Premium car maker; large in-house software org',
-      'Telstra,telstra.com.au,Diversified Telecommunication Services,Australia,Victoria,Melbourne,31000,"$16,000M",https://linkedin.com/company/telstra,P1,Largest Australian telco',
-      'Fidelity International,fidelityinternational.com,Capital Markets,United Kingdom,,London,9000,,,P1,Asset manager running a large legacy test estate',
-      'Shopify,shopify.com,Software,Canada,Ontario,Ottawa,8300,"$7,060M",https://linkedin.com/company/shopify,P2,',
-      'Acme Robotics,acmerobotics.com,,,,,,,,,',
+      'Company*,Website*,Country*,Industry,State,City,Employees,Revenue,LinkedIn,Tier,Description',
+      'Infosys,infosys.com,India,IT Services,Karnataka,Bengaluru,300000,"$18,562M",https://linkedin.com/company/infosys,P1,Global IT services and consulting',
+      'Volvo Cars,volvocars.com,Sweden,Automobiles,,Gothenburg,43000,"$42,000M",https://linkedin.com/company/volvo-cars,P2,Premium car maker; large in-house software org',
+      'Telstra,telstra.com.au,Australia,Diversified Telecommunication Services,Victoria,Melbourne,31000,"$16,000M",https://linkedin.com/company/telstra,P1,Largest Australian telco',
+      'Fidelity International,fidelityinternational.com,United Kingdom,Capital Markets,,London,9000,,,P1,Asset manager running a large legacy test estate',
+      'Shopify,shopify.com,Canada,Software,Ontario,Ottawa,8300,"$7,060M",https://linkedin.com/company/shopify,P2,',
+      'Acme Robotics,acmerobotics.com,United States,,Texas,,,,,,',
     ].join('\n');
     const url = URL.createObjectURL(new Blob([sample], { type: 'text/csv;charset=utf-8;' }));
     const a = document.createElement('a');
@@ -1488,7 +1490,7 @@ export default function Accounts() {
                 { key: 'name', label: 'Company Name *', placeholder: 'e.g. Infosys' },
                 { key: 'website', label: 'Website / domain *', placeholder: 'e.g. infosys.com' },
                 { key: 'industry', label: 'Industry', placeholder: 'e.g. Banking, Insurance' },
-                { key: 'country', label: 'Country', placeholder: 'e.g. India' },
+                { key: 'country', label: 'HQ country *', placeholder: 'e.g. India' },
                 { key: 'linkedin_url', label: 'LinkedIn URL', placeholder: 'https://linkedin.com/company/…' },
                 { key: 'revenue_millions', label: 'Revenue (USD millions)', placeholder: 'e.g. 1500' },
               ].map(f => (
@@ -1514,7 +1516,7 @@ export default function Accounts() {
               ))}
             </div>
             <div style={{ display: 'flex', gap: 10, marginTop: 22 }}>
-              <button onClick={addAccount} disabled={adding || !newAcct.name.trim() || !newAcct.website.trim()} style={{
+              <button onClick={addAccount} disabled={adding || !newAcct.name.trim() || !newAcct.website.trim() || !newAcct.country.trim()} style={{
                 flex: 1, padding: '10px 0', background: '#2563eb', color: '#fff', borderRadius: 9, fontSize: 13,
                 fontWeight: 600, cursor: 'pointer', border: 'none', opacity: adding || !newAcct.name.trim() || !newAcct.website.trim() ? 0.6 : 1,
               }}>{adding ? 'Adding…' : 'Add Account'}</button>
