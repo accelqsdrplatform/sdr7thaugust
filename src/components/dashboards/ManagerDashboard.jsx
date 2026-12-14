@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { supabase } from '../../lib/supabase';
 import { useAuth } from '../../context/AuthContext';
+import { useNavigate } from 'react-router-dom';
 import EmailMetricsPanel from './EmailMetricsPanel';
 
 // Sub-admin dashboard. Same section order as the SDR and admin dashboards:
@@ -11,6 +12,7 @@ import EmailMetricsPanel from './EmailMetricsPanel';
 //   5. Teams under me
 //   6. All team activity
 export default function ManagerDashboard() {
+  const navigate = useNavigate();
   const { user, profile } = useAuth();
   const [stats, setStats] = useState({ contacts: 0, replies: 0, meetings: 0, bounced: 0 });
   const [teams, setTeams] = useState([]);
@@ -146,7 +148,14 @@ export default function ManagerDashboard() {
               <tr><td colSpan={7} style={{ padding: 24, textAlign: 'center', color: '#aaa' }}>No teams found.</td></tr>
             ) : teams.map(t => (
               <tr key={t.id} style={{ borderBottom: '0.5px solid #f5f5f3' }}>
-                <td style={{ padding: '10px 14px', fontWeight: 500 }}>{t.full_name}</td>
+                <td style={{ padding: '10px 14px', fontWeight: 500 }}>
+                  <button onClick={() => navigate(`/dashboard-analytics?owner=${t.user_id}`)}
+                          title={`See ${t.full_name || 'this person'}'s campaigns`}
+                          style={{ background: 'none', border: 'none', padding: 0, font: 'inherit',
+                                   color: '#1d4ed8', cursor: 'pointer', textAlign: 'left' }}>
+                    {t.full_name}
+                  </button>
+                </td>
                 <td style={{ padding: '10px 14px', color: '#888' }}>{t.sdrs}</td>
                 <td style={{ padding: '10px 14px' }}>{t.contacts}</td>
                 <td style={{ padding: '10px 14px', color: '#059669', fontWeight: 500 }}>{t.replies}</td>

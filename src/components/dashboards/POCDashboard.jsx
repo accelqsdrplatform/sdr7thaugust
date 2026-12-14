@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react';
 import { supabase } from '../../lib/supabase';
 import { useAuth } from '../../context/AuthContext';
+import { useNavigate } from 'react-router-dom';
 import EmailMetricsPanel from './EmailMetricsPanel';
 
 export default function POCDashboard() {
+  const navigate = useNavigate();
   const { user, profile } = useAuth();
   const [team, setTeam] = useState([]);
   const [teamStats, setTeamStats] = useState({ contacts: 0, emails: 0, replies: 0, meetings: 0, bounced: 0 });
@@ -85,7 +87,15 @@ export default function POCDashboard() {
               <tr><td colSpan={7} style={{ padding: 24, textAlign: 'center', color: '#aaa' }}>No team members found. Add owners to org_hierarchy.</td></tr>
             ) : team.map(m => (
               <tr key={m.id} style={{ borderBottom: '0.5px solid #f5f5f3' }}>
-                <td style={{ padding: '10px 14px', fontWeight: 500 }}>{m.full_name}</td>
+                <td style={{ padding: '10px 14px', fontWeight: 500 }}>
+                  {/* Straight through to this owner's campaign numbers, already filtered. */}
+                  <button onClick={() => navigate(`/dashboard-analytics?owner=${m.user_id}`)}
+                          title={`See ${m.full_name || 'this owner'}'s campaigns`}
+                          style={{ background: 'none', border: 'none', padding: 0, font: 'inherit',
+                                   color: '#1d4ed8', cursor: 'pointer', textAlign: 'left' }}>
+                    {m.full_name}
+                  </button>
+                </td>
                 <td style={{ padding: '10px 14px', color: '#888' }}>{m.region || '—'}</td>
                 <td style={{ padding: '10px 14px' }}>{m.contacts}</td>
                 <td style={{ padding: '10px 14px' }}>{m.replies}</td>
