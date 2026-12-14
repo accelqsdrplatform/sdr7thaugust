@@ -3,20 +3,17 @@
  * Returns only non-null values — caller decides whether to overwrite existing data.
  */
 
-const PERSONA_RULES = [
-  // 1. Executive / Economic Buyer
-  { pattern: /\b(cio|chief information officer|cto|chief technology officer|chief technical officer|chief digital officer|vp technology|vp of technology|svp technology|svp of technology|cfo|chief financial officer)\b/i, persona: 'Executive / Economic Buyer' },
-  // 4. Automation / Technical Expert (checked before broader leader terms to catch specific architect/lead titles)
-  { pattern: /\b(head of test automation|test automation manager|automation architect|qa architect|test architect|sdet lead)\b/i, persona: 'Automation / Technical Expert' },
-  // 5. DevOps / Transformation / Architecture
-  { pattern: /\b(vp devops|vp of devops|head of devops|devops director|enterprise architect|solution architect|solutions architect|digital transformation leader|digital transformation lead|digital transformation manager|digital transformation director)\b/i, persona: 'DevOps / Transformation / Architecture' },
-  // 2. QA / Quality Leader
-  { pattern: /\b(vp qa|vp of qa|vp quality engineering|vp of quality engineering|head of qa|head of qe|director qa|director of qa|director qe|director of qe|qa manager)\b/i, persona: 'QA / Quality Leader' },
-  // 3. Engineering Leader
-  { pattern: /\b(vp engineering|svp engineering|vp of engineering|svp of engineering|head of engineering|director engineering|director of engineering|engineering manager)\b/i, persona: 'Engineering Leader' },
-  // 6. Practitioner / End User
-  { pattern: /\b(sdet|qa engineer|automation engineer|test engineer|quality engineer|qa analyst)\b/i, persona: 'Practitioner / End User' },
-];
+// Persona is read off the designation in two parts — what the person works on
+// (quality, automation, devops/architecture, engineering) and how senior they
+// are — rather than from a list of exact job titles, because no two companies
+// spell the same job the same way.
+const SENIORITY = /\b(vp|svp|evp|avp|vice president|head|director|manager|lead|leader|principal|chief)\b/;
+const ARCHITECT = /\barchitect\b/;
+const QUALITY   = /\b(qa|qe|quality|test|testing|sdet|validation)\b/;
+const AUTOMATION= /\b(automation|sdet)\b/;
+const DEVOPS    = /\b(devops|dev ops|sre|site reliability|platform engineering|cloud|infrastructure|transformation|modernization|modernisation)\b/;
+const ENGINEERING = /\b(engineering|development|software|technology|technical|it|application|applications|product|digital)\b/;
+const PRACTITIONER = /\b(engineer|developer|analyst|tester|consultant|specialist|programmer|administrator|associate|sdet|intern)\b/;
 
 // Platform / packaged-app signals. A contact can carry more than one, so every
 // rule is tested rather than stopping at the first hit. Aliases matter: an
@@ -36,9 +33,31 @@ const PITCH_TYPE_RULES = [
 
 export function inferPersona(title) {
   if (!title) return null;
-  for (const rule of PERSONA_RULES) {
-    if (rule.pattern.test(title)) return rule.persona;
+  // Normalize punctuation and spacing so "Sr. QA Mgr / Automation" reads the
+  // same as "Senior QA Manager, Automation".
+  const t = ' ' + String(title).toLowerCase()
+    .replace(/[._/|,&()–—-]+/g, ' ')
+    .replace(/\bmgr\b/g, 'manager').replace(/\bsr\b/g, 'senior').replace(/\bdir\b/g, 'director')
+    .replace(/\s+/g, ' ').trim() + ' ';
+
+  // The C-suite buys the business case, whatever function it sits over.
+  if (/\b(chief [a-z]+ officer|cio|cto|cdo|ciso|cfo|ceo|coo|president|evp)\b/.test(t)) {
+    return 'Executive / Economic Buyer';
   }
+
+  const senior    = SENIORITY.test(t);
+  const architect = ARCHITECT.test(t);
+  const quality   = QUALITY.test(t);
+
+  // Automation owners and test architects are the hands-on technical authority.
+  if ((AUTOMATION.test(t) || (quality && architect)) && (senior || architect)) {
+    return 'Automation / Technical Expert';
+  }
+  if (quality && senior) return 'QA / Quality Leader';
+  if (DEVOPS.test(t) || architect) return 'DevOps / Transformation / Architecture';
+  if (ENGINEERING.test(t) && senior) return 'Engineering Leader';
+  if (PRACTITIONER.test(t)) return 'Practitioner / End User';
+  if (senior) return 'Engineering Leader';
   return null;
 }
 
