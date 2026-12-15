@@ -1565,6 +1565,10 @@ function UploadCSV({ userId, onDone }) {
           obj._pitchInferred = true;
         }
       }
+      // Always send pitch_types, even when empty. A bulk insert lines every row
+      // up against the same columns, so a row that omits it is sent an explicit
+      // null - which overrides the column default and fails its NOT NULL.
+      if (!Array.isArray(obj.pitch_types)) obj.pitch_types = [];
       return obj;
     }).filter(r => r.first_name || r.last_name || r.email);
 
