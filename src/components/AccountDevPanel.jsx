@@ -173,6 +173,36 @@ export default function AccountDevPanel({ accountId, accountName, account, conta
 
   return (
     <div>
+      {/* ---------- Contacts rollup ---------- */}
+      <div style={{ ...card, marginBottom: 18 }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <span style={{ fontSize: 13, fontWeight: 700, color: '#374151' }}>Contacts at this group</span>
+            <span style={{ fontSize: 11, color: '#9ca3af', background: '#f5f5f3', borderRadius: 9, padding: '1px 7px' }}>
+              {contacts.length}
+            </span>
+          </div>
+          <Link to={'/contacts?account=' + accountId} style={{ fontSize: 12, color: '#2563eb', textDecoration: 'none' }}>
+            View all contacts &rarr;
+          </Link>
+        </div>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: 10 }}>
+          {['C-Level','VPs','Directors','Managers','Others'].map(k => {
+            const meta = SENIORITY.find(s => s.key === k);
+            const color = meta ? meta.color : '#6b7280';
+            return (
+              <div key={k} style={{ border: '0.5px solid #e8e8e4', borderRadius: 9, padding: '10px 12px', textAlign: 'center' }}>
+                <div style={{ fontSize: 11.5, color: '#6b7280', marginBottom: 4 }}>{k}</div>
+                <div style={{ fontSize: 20, fontWeight: 700, color }}>{seniority[k]}</div>
+              </div>
+            );
+          })}
+        </div>
+        <div style={{ fontSize: 11.5, color: '#9ca3af', marginTop: 8 }}>
+          Grouped from each contact's recorded title. A contact with no title counts under Others.
+        </div>
+      </div>
+
       {/* ---------- Corporate structure ---------- */}
       <div style={{ display: 'flex', alignItems: 'baseline', gap: 10, marginBottom: 6 }}>
         <div style={{ fontSize: 11, fontWeight: 600, color: '#888', textTransform: 'uppercase', letterSpacing: 0.3 }}>
@@ -395,35 +425,6 @@ export default function AccountDevPanel({ accountId, accountName, account, conta
         </div>
       </div>
 
-      {/* ---------- Contacts rollup ---------- */}
-      <div style={card}>
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <span style={{ fontSize: 13, fontWeight: 700, color: '#374151' }}>Contacts at this group</span>
-            <span style={{ fontSize: 11, color: '#9ca3af', background: '#f5f5f3', borderRadius: 9, padding: '1px 7px' }}>
-              {contacts.length}
-            </span>
-          </div>
-          <Link to={'/contacts?account=' + accountId} style={{ fontSize: 12, color: '#2563eb', textDecoration: 'none' }}>
-            View all contacts &rarr;
-          </Link>
-        </div>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: 10 }}>
-          {['C-Level','VPs','Directors','Managers','Others'].map(k => {
-            const meta = SENIORITY.find(s => s.key === k);
-            const color = meta ? meta.color : '#6b7280';
-            return (
-              <div key={k} style={{ border: '0.5px solid #e8e8e4', borderRadius: 9, padding: '10px 12px', textAlign: 'center' }}>
-                <div style={{ fontSize: 11.5, color: '#6b7280', marginBottom: 4 }}>{k}</div>
-                <div style={{ fontSize: 20, fontWeight: 700, color }}>{seniority[k]}</div>
-              </div>
-            );
-          })}
-        </div>
-        <div style={{ fontSize: 11.5, color: '#9ca3af', marginTop: 8 }}>
-          Grouped from each contact's recorded title. A contact with no title counts under Others.
-        </div>
-      </div>
     </div>
   );
 }
