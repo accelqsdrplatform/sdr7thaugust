@@ -77,15 +77,23 @@ export default function AccountDevPanel({ accountId, accountName, account, conta
   const [addingTo, setAddingTo] = useState(null);
   const [draft, setDraft] = useState({ name: '', country: '', platform: '', licenses: '', status: 'open', parent_id: '' });
   const [editLicenses, setEditLicenses] = useState(false);
+  // The Accounts page feeds this panel from the accounts_with_stats view,
+  // which does not carry the custom column, so the customer facts are read
+  // straight from accounts here rather than trusted from the prop.
+  const [custom, setCustom] = useState(account?.custom || {});
   const [manualDraft, setManualDraft] = useState('');
 
   const load = useCallback(async () => {
     setLoading(true);
-    const { data, error } = await supabase.from('account_divisions')
-      .select('*, linked:linked_account_id(id, name)')
-      .eq('account_id', accountId).order('name');
+    const [{ data, error }, { data: acc }] = await Promise.all([
+      supabase.from('account_divisions')
+        .select('*, linked:linked_account_id(id, name)')
+        .eq('account_id', accountId).order('name'),
+      supabase.from('accounts').select('custom').eq('id', accountId).maybeSingle(),
+    ]);
     if (error) toast.error(error.message);
     setList(data || []);
+    setCustom(acc?.custom || {});
     setLoading(false);
   }, [accountId]);
 
@@ -94,7 +102,6 @@ export default function AccountDevPanel({ accountId, accountName, account, conta
   const parents = useMemo(() => list.filter(d => d.kind !== 'division'), [list]);
   const nameById = useMemo(() => Object.fromEntries(list.map(d => [d.id, d.name])), [list]);
 
-  const custom = account?.custom || {};
   const calcLicenses = useMemo(
     () => list.reduce((n, d) => n + (d.status === 'live' ? (d.licenses || 0) : 0), 0),
     [list]
@@ -156,6 +163,7 @@ export default function AccountDevPanel({ accountId, accountName, account, conta
     if (v === '') delete next.licenses_manual; else next.licenses_manual = Number(v);
     const { error } = await supabase.from('accounts').update({ custom: next }).eq('id', accountId);
     if (error) { toast.error(error.message); return; }
+    setCustom(next);
     setEditLicenses(false);
     toast.success('Licences updated');
     onAccountChanged?.();
