@@ -493,16 +493,22 @@ CTA they accept: ${personaProfile.cta}
     if (expansion && expansion.isCustomer) {
       const live = Array.isArray(expansion.liveDivisions) ? expansion.liveDivisions : []
       const open = Array.isArray(expansion.openDivisions) ? expansion.openDivisions : []
-      const liveLine = live.length
-        ? live.map((d: any) => d.name + (d.country ? ' (' + d.country + ')' : '') + (d.platform ? ' on ' + d.platform : '') + (d.licenses ? ', ' + d.licenses + ' seats' : '')).join('; ')
-        : 'not recorded'
+      // Name the arm of the group a unit sits in, so the email can say "the
+      // Jaguar Land Rover side" rather than a bare unit name the recipient may
+      // not place as theirs.
+      const unitLabel = (d: any) => d.name
+        + (d.kind === 'subsidiary' ? ' (a subsidiary)' : (d.under ? ' (part of ' + d.under + ')' : ''))
+        + (d.country ? ' (' + d.country + ')' : '')
+        + (d.platform ? ' on ' + d.platform : '')
+        + (d.licenses ? ', ' + d.licenses + ' seats' : '')
+      const liveLine = live.length ? live.map(unitLabel).join('; ') : 'not recorded'
       expansionBlock = `========================================
 THEY ARE ALREADY A CUSTOMER
 ========================================
 ${expansion.customerSince ? 'A customer since ' + expansion.customerSince + '.' : 'An existing customer.'}
 ${expansion.totalLicenses ? 'Licences live across the company: ' + expansion.totalLicenses + '.' : ''}
 Already live: ${liveLine}
-${open.length ? 'Not yet using ACCELQ: ' + open.map((d: any) => d.name + (d.country ? ' (' + d.country + ')' : '')).join('; ') : ''}
+${open.length ? 'Not yet using ACCELQ: ' + open.map(unitLabel).join('; ') : ''}
 ${expansion.relationshipOwner ? 'Relationship owner: ' + expansion.relationshipOwner + '.' : ''}
 
 Write this as someone reaching across a company we already work in, not as a
@@ -678,7 +684,7 @@ Return ONLY valid JSON:
     const fixBrand = (s: string) => (s || '').replace(/\bA+C*ELQ\b/gi, 'ACCELQ')
 
     const clean = (s: string) => fixBrand(s || '')
-      .replace(/\s*[ÃÂ¢ÃÂÃÂÃÂ¢ÃÂÃÂ]\s*/g, ', ')
+      .replace(/\s*[\u2013\u2014]\s*/g, ', ')
       .replace(/  +/g, ' ')
       .trim()
 
