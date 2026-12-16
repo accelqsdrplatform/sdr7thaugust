@@ -83,7 +83,10 @@ const roleMeta = {
   admin:      { color: '#7c3aed', label: 'Admin' },
 };
 
-const EXTRA_NAV = { '/events': { to: '/events', icon: '🎪', label: 'Events' } }; function navKeyFor(profile) {
+const EXTRA_NAV = {
+  '/events': { to: '/events', icon: '🎪', label: 'Events' },
+  '/account-development': { to: '/account-development', icon: '🏢', label: 'Account Development' },
+}; function navKeyFor(profile) {
   const role = profile?.role || 'owner';
   if (role === 'sub-admin') {
     return profile?.subAdminTier === 'team' ? 'sub-admin-team' : 'sub-admin-direct';
