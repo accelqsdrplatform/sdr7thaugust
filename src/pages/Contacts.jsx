@@ -56,6 +56,12 @@ export default function Contacts() {
   const [bulkPickerOpen, setBulkPickerOpen] = useState(false);
   const [bulkResolving, setBulkResolving] = useState(false);
   const [bulkDeleteConfirm, setBulkDeleteConfirm] = useState(false);
+  // Bulk division setter. A division belongs to one account, so a selection
+  // spanning several accounts gets one dropdown per account rather than a
+  // single wrong one.
+  const [divModal, setDivModal] = useState(null);
+  const [divSaving, setDivSaving] = useState(false);
+  const [divLoading, setDivLoading] = useState(false);
   const [bulkDeleting, setBulkDeleting] = useState(false);
   const [batchStarting, setBatchStarting] = useState(false);
   const [batchMsg, setBatchMsg] = useState('');
@@ -437,6 +443,58 @@ export default function Contacts() {
     fetchContacts();
   }
 
+  async function openDivisionModal() {
+    setDivLoading(true);
+    const ids = [...selected];
+    const rows = [];
+    for (let i = 0; i < ids.length; i += 200) {
+      const { data } = await supabase.from('contacts')
+        .select('id, account_id, company, accounts(name)').in('id', ids.slice(i, i + 200));
+      rows.push(...(data || []));
+    }
+    const accIds = [...new Set(rows.map(r => r.account_id).filter(Boolean))];
+    const divs = {};
+    for (let i = 0; i < accIds.length; i += 100) {
+      const { data } = await supabase.from('account_divisions')
+        .select('id, account_id, name, kind').in('account_id', accIds.slice(i, i + 100)).order('name');
+      (data || []).forEach(d => { (divs[d.account_id] = divs[d.account_id] || []).push(d); });
+    }
+    const groups = accIds.map(aid => {
+      const mine = rows.filter(r => r.account_id === aid);
+      return {
+        accountId: aid,
+        accountName: mine[0]?.accounts?.name || mine[0]?.company || 'Unknown account',
+        ids: mine.map(r => r.id),
+        divisions: divs[aid] || [],
+        choice: '',
+      };
+    }).sort((a, b) => a.accountName.localeCompare(b.accountName));
+    setDivLoading(false);
+    setDivModal({ groups, noAccount: rows.filter(r => !r.account_id).length });
+  }
+
+  async function applyDivisions() {
+    if (!divModal) return;
+    setDivSaving(true);
+    let changed = 0;
+    const applied = {};
+    for (const g of divModal.groups) {
+      if (!g.choice) continue;
+      const value = g.choice === '__clear__' ? null : g.choice;
+      for (let i = 0; i < g.ids.length; i += 200) {
+        const chunk = g.ids.slice(i, i + 200);
+        const { error } = await supabase.from('contacts').update({ division_id: value }).in('id', chunk);
+        if (error) { toast.error(error.message); setDivSaving(false); return; }
+        chunk.forEach(id => { applied[id] = value; });
+        changed += chunk.length;
+      }
+    }
+    setContacts(prev => prev.map(c => (c.id in applied) ? { ...c, division_id: applied[c.id] } : c));
+    setDivSaving(false);
+    setDivModal(null);
+    toast.success(changed === 0 ? 'Nothing changed' : 'Division set on ' + changed + ' contact' + (changed === 1 ? '' : 's'));
+  }
+
   async function bulkDeleteContacts() {
     setBulkDeleting(true);
     const ids = Array.from(selected);
@@ -667,6 +725,14 @@ export default function Contacts() {
               {batchStarting ? 'Starting…' : `▶ Start ${freshSelected.length} Fresh`}
             </button>
           )}
+          {acctDev && selected.size > 0 && (
+            <button
+              onClick={openDivisionModal}
+              disabled={divLoading}
+              style={{ padding: '8px 16px', background: '#fff', color: '#2563eb', borderRadius: 8, fontSize: 13, fontWeight: 600, cursor: divLoading ? 'wait' : 'pointer', border: '1px solid #bfdbfe' }}>
+              {divLoading ? 'Loading…' : `\u{1F3E2} Set division (${selected.size})`}
+            </button>
+          )}
           {selected.size > 0 && (
             <button
               onClick={() => setBulkDeleteConfirm(true)}
@@ -776,6 +842,77 @@ export default function Contacts() {
           <div style={{ display: 'flex', gap: 8 }}>
             <button onClick={() => setDeleteConfirm(null)} style={{ padding: '6px 14px', borderRadius: 7, border: '1px solid #e0e0e0', background: '#fff', fontSize: 13, cursor: 'pointer' }}>Cancel</button>
             <button onClick={() => deleteContact(deleteConfirm.id)} style={{ padding: '6px 14px', borderRadius: 7, border: 'none', background: '#dc2626', color: '#fff', fontSize: 13, fontWeight: 500, cursor: 'pointer' }}>Delete</button>
+          </div>
+        </div>
+      )}
+
+      {divModal && (
+        <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.35)', display: 'flex',
+                      alignItems: 'center', justifyContent: 'center', zIndex: 200 }}
+             onClick={() => { if (!divSaving) setDivModal(null); }}>
+          <div onClick={e => e.stopPropagation()}
+               style={{ background: '#fff', borderRadius: 12, padding: 20, width: 520, maxHeight: '80vh',
+                        overflowY: 'auto', boxShadow: '0 10px 40px rgba(0,0,0,0.18)' }}>
+            <div style={{ fontSize: 15, fontWeight: 700, color: '#111', marginBottom: 4 }}>Set division</div>
+            <div style={{ fontSize: 12.5, color: '#6b7280', marginBottom: 14, lineHeight: 1.55 }}>
+              A division belongs to one company, so each account in your selection is set separately.
+              Leave an account on "Leave unchanged" to skip it.
+            </div>
+
+            {divModal.groups.length === 0 ? (
+              <div style={{ fontSize: 13, color: '#9ca3af' }}>
+                None of the selected contacts are linked to an account.
+              </div>
+            ) : divModal.groups.map((g, gi) => (
+              <div key={g.accountId} style={{ borderTop: '0.5px solid #f0f0ee', padding: '10px 0' }}>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
+                  <div>
+                    <div style={{ fontSize: 13, fontWeight: 600, color: '#111' }}>{g.accountName}</div>
+                    <div style={{ fontSize: 11.5, color: '#9ca3af' }}>
+                      {g.ids.length} selected contact{g.ids.length === 1 ? '' : 's'}
+                    </div>
+                  </div>
+                  {g.divisions.length === 0 ? (
+                    <span style={{ fontSize: 12, color: '#9ca3af' }}>Nothing mapped on this account</span>
+                  ) : (
+                    <select value={g.choice}
+                            onChange={e => setDivModal(m => ({
+                              ...m,
+                              groups: m.groups.map((x, i) => i === gi ? { ...x, choice: e.target.value } : x),
+                            }))}
+                            style={{ fontSize: 12.5, padding: '6px 8px', borderRadius: 7,
+                                     border: '1px solid #e5e7eb', minWidth: 200 }}>
+                      <option value="">Leave unchanged</option>
+                      <option value="__clear__">Clear division</option>
+                      {g.divisions.map(d => <option key={d.id} value={d.id}>{d.name}</option>)}
+                    </select>
+                  )}
+                </div>
+              </div>
+            ))}
+
+            {divModal.noAccount > 0 && (
+              <div style={{ fontSize: 12, color: '#9ca3af', marginTop: 10 }}>
+                {divModal.noAccount} selected contact{divModal.noAccount === 1 ? ' has' : 's have'} no
+                account, so {divModal.noAccount === 1 ? 'it was' : 'they were'} left out.
+              </div>
+            )}
+
+            <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', marginTop: 16 }}>
+              <button onClick={() => setDivModal(null)} disabled={divSaving}
+                      style={{ padding: '7px 14px', borderRadius: 7, border: '1px solid #e0e0e0', background: '#fff', fontSize: 13, cursor: 'pointer' }}>
+                Cancel
+              </button>
+              <button onClick={applyDivisions}
+                      disabled={divSaving || divModal.groups.every(g => !g.choice)}
+                      style={{ padding: '7px 14px', borderRadius: 7, border: 'none',
+                               background: divModal.groups.every(g => !g.choice) ? '#e5e7eb' : '#2563eb',
+                               color: divModal.groups.every(g => !g.choice) ? '#aaa' : '#fff',
+                               fontSize: 13, fontWeight: 600,
+                               cursor: divSaving ? 'wait' : 'pointer' }}>
+                {divSaving ? 'Saving…' : 'Apply'}
+              </button>
+            </div>
           </div>
         </div>
       )}
