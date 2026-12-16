@@ -113,6 +113,59 @@ export default function AccountDevPanel({ accountId, accountName, account, conta
     [list]
   );
 
+  // Which platforms are already live here, and which entity proves it. An
+  // open entity running the same platform is the strongest opening a rep has,
+  // because the reference sits inside the same company.
+  const liveByPlatform = useMemo(() => {
+    const m = {};
+    for (const d of list) {
+      if (d.status === 'live' && d.platform) (m[d.platform] = m[d.platform] || []).push(d.name);
+    }
+    return m;
+  }, [list]);
+
+  // The entities not yet live, ranked by what we actually know about them.
+  // Nothing here is inferred or fetched -- every point comes from a field a
+  // rep filled in, and every entity carries the reasons it was ranked.
+  const ranked = useMemo(() => {
+    const open = list.filter(d => d.status !== 'live');
+    const scored = open.map(d => {
+      const reasons = [];
+      let score = 0;
+      if (d.is_target) { score += 100; reasons.push('Flagged as a target.'); }
+      if (d.platform && liveByPlatform[d.platform]) {
+        score += 50;
+        reasons.push('Runs ' + d.platform + ', already live at ' + liveByPlatform[d.platform].join(' and ') + '.');
+      } else if (d.platform) {
+        score += 10;
+        reasons.push('Runs ' + d.platform + ', which is not live anywhere in the group yet.');
+      } else {
+        reasons.push('No platform recorded yet. Worth confirming what they run.');
+      }
+      if (d.status === 'in_progress') { score += 20; reasons.push('Already in progress.'); }
+      if (d.licenses) { score += 5; reasons.push(d.licenses + ' seats recorded.'); }
+      if (d.parent_id && nameById[d.parent_id]) reasons.push('Sits under ' + nameById[d.parent_id] + '.');
+      return { d, score, reasons };
+    });
+    scored.sort((a, b) => b.score - a.score || a.d.name.localeCompare(b.d.name));
+    return scored;
+  }, [list, liveByPlatform, nameById]);
+
+  const liveCount = useMemo(() => list.filter(d => d.status === 'live').length, [list]);
+
+  // Contacts already recorded here, newest-looking first, with whether they
+  // have been emailed. Used only to say who exists -- it proposes no one.
+  const reachable = useMemo(() => {
+    const rows = (contacts || []).map(c => ({
+      id: c.id,
+      name: [c.first_name, c.last_name].filter(Boolean).join(' ') || c.email || 'Unnamed contact',
+      title: c.title || null,
+      contacted: !!c.last_contacted,
+    }));
+    rows.sort((a, b) => Number(a.contacted) - Number(b.contacted) || a.name.localeCompare(b.name));
+    return rows;
+  }, [contacts]);
+
   const seniority = useMemo(() => {
     const buckets = { 'C-Level': 0, 'VPs': 0, 'Directors': 0, 'Managers': 0, 'Others': 0 };
     for (const c of contacts) buckets[seniorityOf(c.title)] += 1;
@@ -425,6 +478,110 @@ export default function AccountDevPanel({ accountId, accountName, account, conta
         </div>
       </div>
 
+
+      {/* ---------- Expand business opportunity ---------- */}
+      <div style={{ ...card, marginTop: 14 }}>
+        <div style={{ fontSize: 13, fontWeight: 700, color: '#059669', marginBottom: 6 }}>
+          Expand business opportunity
+        </div>
+        {list.length === 0 ? (
+          <div style={{ fontSize: 12.5, color: '#9ca3af' }}>
+            Map the group above and the openings will be ranked here.
+          </div>
+        ) : ranked.length === 0 ? (
+          <div style={{ fontSize: 12.5, color: '#6b7280' }}>
+            Every entity mapped here is already live. Nothing left open in this group.
+          </div>
+        ) : (
+          <>
+            <div style={{ fontSize: 12.5, color: '#6b7280', marginBottom: 12, lineHeight: 1.55 }}>
+              ACCELQ is live in {liveCount} of {list.length} mapped {list.length === 1 ? 'entity' : 'entities'}
+              {platformsLive.length > 0 && <> ({platformsLive.join(', ')})</>}.
+              The other {ranked.length} {ranked.length === 1 ? 'is' : 'are'} not live yet, ranked by the target
+              flag, whether they run a platform already live inside this group, and what has been recorded
+              about them. Nothing here is guessed.
+            </div>
+            {ranked.map(({ d, reasons }) => {
+              const sub = d.kind !== 'division';
+              return (
+                <div key={d.id} style={{ borderTop: '0.5px solid #f0f0ee', padding: '10px 0' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 5 }}>
+                    <span style={{ fontSize: 13, fontWeight: 600, color: '#111' }}>{d.name}</span>
+                    <span style={{ fontSize: 10.5, color: '#9ca3af', textTransform: 'uppercase', letterSpacing: 0.3 }}>
+                      {d.kind}
+                    </span>
+                    {d.is_target && <Chip text="Target" bg="#ecfdf5" fg="#059669" />}
+                    {d.platform && <Chip text={d.platform} bg="#faf5ff" fg="#7c3aed" />}
+                    {d.country && <span style={{ fontSize: 11.5, color: '#9ca3af' }}>{d.country}</span>}
+                  </div>
+                  <ul style={{ margin: 0, paddingLeft: 18 }}>
+                    {reasons.map((r, i) => (
+                      <li key={i} style={{ fontSize: 12.5, color: '#4b5563', lineHeight: 1.6 }}>{r}</li>
+                    ))}
+                  </ul>
+                </div>
+              );
+            })}
+          </>
+        )}
+      </div>
+
+      {/* ---------- Recommended campaign ---------- */}
+      <div style={{ ...card, marginTop: 14 }}>
+        <div style={{ fontSize: 13, fontWeight: 700, color: '#2563eb', marginBottom: 10 }}>
+          Recommended campaign
+        </div>
+        {ranked.length === 0 ? (
+          <div style={{ fontSize: 12.5, color: '#9ca3af' }}>
+            Nothing to recommend until there is an entity here that is not already live.
+          </div>
+        ) : (() => {
+          const top = ranked[0].d;
+          const overlapAt = top.platform ? liveByPlatform[top.platform] : null;
+          const row = (k, v) => (
+            <div style={{ display: 'flex', gap: 14, padding: '7px 0', borderTop: '0.5px solid #f0f0ee' }}>
+              <div style={{ width: 120, flexShrink: 0, fontSize: 11.5, color: '#9ca3af' }}>{k}</div>
+              <div style={{ fontSize: 12.5, color: '#374151', lineHeight: 1.6 }}>{v}</div>
+            </div>
+          );
+          return (
+            <>
+              <div style={{ fontSize: 13.5, fontWeight: 600, color: '#111', marginBottom: 4 }}>
+                Open {top.name}
+                {top.parent_id && nameById[top.parent_id] ? ' (' + nameById[top.parent_id] + ')' : ''}
+              </div>
+              <div style={{ fontSize: 12.5, color: '#6b7280', marginBottom: 10, lineHeight: 1.6 }}>
+                {top.is_target
+                  ? 'Flagged as a target and '
+                  : 'Ranked first and '}
+                {overlapAt
+                  ? 'running ' + top.platform + ', which is already live at ' + overlapAt.join(' and ') + '.'
+                  : 'not live yet.'}
+              </div>
+              {row('The opening', overlapAt
+                ? 'The ' + top.platform + ' work already running at ' + overlapAt.join(' and ') +
+                  '. Same company, same platform, a colleague they can ask about it.'
+                : (custom.customer_since
+                    ? 'The existing relationship: a customer since ' + custom.customer_since + '.'
+                    : 'The existing relationship inside the group.'))}
+              {row('Why them', ranked[0].reasons.join(' '))}
+              {row('The ask', 'A short conversation about how quality works in ' + top.name +
+                '. Not a demo of something the company already owns.')}
+              {custom.relationship_owner &&
+                row('Speak to first', custom.relationship_owner + ' owns the relationship here.')}
+              {row('People on file', reachable.length === 0
+                ? 'No contacts recorded at this account yet.'
+                : reachable.slice(0, 4).map(r =>
+                    r.name + (r.title ? ' (' + r.title + ')' : '') + (r.contacted ? ' - already emailed' : '')
+                  ).join('; ') + (reachable.length > 4 ? ' and ' + (reachable.length - 4) + ' more' : ''))}
+              <div style={{ fontSize: 11.5, color: '#9ca3af', marginTop: 10, lineHeight: 1.5 }}>
+                Built from the entities and contacts recorded on this account. It proposes no one and claims
+                no result that is not on this page.
+              </div>
+            </>
+          );
+        })()}
+      </div>
     </div>
   );
 }
