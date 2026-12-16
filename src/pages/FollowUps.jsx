@@ -118,14 +118,24 @@ function expansionFor(account, divisions) {
   const list = Array.isArray(divisions) ? divisions : [];
   const live = list.filter(d => d.status === 'live');
   if (!c.customer_since && live.length === 0) return null;
+  // A division under a subsidiary is named with its parent, so the email can
+  // say which arm of the group is already live rather than a bare unit name
+  // the recipient may not place.
+  const subName = {};
+  list.filter(d => d.kind === 'subsidiary').forEach(d => { subName[d.id] = d.name; });
+  const shape = d => ({
+    name: d.name, country: d.country, platform: d.platform, licenses: d.licenses,
+    kind: d.kind || 'division',
+    under: d.parent_id ? (subName[d.parent_id] || null) : null,
+  });
   return {
     isCustomer: true,
     customerSince: c.customer_since || null,
     renewalDate: c.renewal_date || null,
     relationshipOwner: c.relationship_owner || null,
     totalLicenses: live.reduce((n, d) => n + (d.licenses || 0), 0) || null,
-    liveDivisions: live.map(d => ({ name: d.name, country: d.country, platform: d.platform, licenses: d.licenses })),
-    openDivisions: list.filter(d => d.status !== 'live').map(d => ({ name: d.name, country: d.country })),
+    liveDivisions: live.map(shape),
+    openDivisions: list.filter(d => d.status !== 'live').map(shape),
   };
 }
 
@@ -317,7 +327,7 @@ export default function FollowUps() {
       const byAccount = {};
       for (let i = 0; i < ids.length; i += 100) {
         const { data: divs } = await supabase.from('account_divisions')
-          .select('account_id,name,country,platform,licenses,status')
+          .select('id,account_id,name,country,platform,licenses,status,kind,parent_id')
           .in('account_id', ids.slice(i, i + 100));
         (divs || []).forEach(d => {
           (byAccount[d.account_id] = byAccount[d.account_id] || []).push(d);

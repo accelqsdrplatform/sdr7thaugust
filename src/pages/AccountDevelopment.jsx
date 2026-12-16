@@ -175,21 +175,39 @@ function AccountRow({ row, expanded, onToggle, onChanged }) {
           {row.contacts_total}{row.contacts_active ? ' / ' + row.contacts_active + ' live' : ''}
         </span>
       </div>
-      {expanded && <Divisions accountId={row.id} accountName={row.name} onChanged={onChanged} />}
+      {expanded && <CorporateStructure accountId={row.id} accountName={row.name} onChanged={onChanged} />}
     </div>
   );
 }
 
-function Divisions({ accountId, accountName, onChanged }) {
+// The corporate structure of a customer: the subsidiaries that make up the
+// group and the divisions inside them. Depth stops at two on purpose - a
+// division sits either directly under the account or under one subsidiary -
+// which is as deep as a rep will ever usefully map it, and makes cycles
+// impossible.
+//
+// A subsidiary can be linked to an account that is already in the book. That
+// link is informational only: it shows the rep who else is in the group and
+// gives them a way through to those contacts. It deliberately moves no
+// ownership, so linking can never pull an account out of the territory its
+// rules assign it to.
+function CorporateStructure({ accountId, accountName, onChanged }) {
   const [list, setList] = useState([]);
   const [loading, setLoading] = useState(true);
   const [adding, setAdding] = useState(false);
-  const [draft, setDraft] = useState({ name: '', country: '', platform: '', licenses: '', status: 'open' });
+  const [draft, setDraft] = useState({
+    kind: 'division', name: '', country: '', platform: '', licenses: '',
+    status: 'open', parent_id: '', website: '', linked_account_id: '',
+  });
+  const [linkQuery, setLinkQuery] = useState('');
+  const [linkHits, setLinkHits] = useState([]);
 
   const load = useCallback(async () => {
     setLoading(true);
     const { data, error } = await supabase.from('account_divisions')
-      .select('*').eq('account_id', accountId).order('name');
+      .select('*, linked:linked_account_id(id, name)')
+      .eq('account_id', accountId)
+      .order('kind').order('name');
     if (error) toast.error(error.message);
     setList(data || []);
     setLoading(false);
@@ -197,21 +215,66 @@ function Divisions({ accountId, accountName, onChanged }) {
 
   useEffect(() => { load(); }, [load]);
 
+  const subsidiaries = useMemo(() => list.filter(d => d.kind === 'subsidiary'), [list]);
+
+  // Subsidiaries first, each followed by its own divisions; then the divisions
+  // that belong to the account directly. Rendered as one flat list with a
+  // depth flag so the rows stay on a single grid and keep their columns lined
+  // up, rather than nesting grids that drift out of alignment.
+  const ordered = useMemo(() => {
+    const out = [];
+    const divisions = list.filter(d => d.kind === 'division');
+    for (const s of subsidiaries) {
+      out.push({ row: s, depth: 0 });
+      for (const d of divisions.filter(x => x.parent_id === s.id)) out.push({ row: d, depth: 1 });
+    }
+    for (const d of divisions.filter(x => !x.parent_id)) out.push({ row: d, depth: 0 });
+    // A division whose parent was removed falls back to the top level.
+    for (const d of divisions.filter(x => x.parent_id && !subsidiaries.some(s => s.id === x.parent_id))) {
+      out.push({ row: d, depth: 0 });
+    }
+    return out;
+  }, [list, subsidiaries]);
+
+  // Account lookup for linking a subsidiary that is already in the book.
+  useEffect(() => {
+    const q = linkQuery.trim();
+    if (q.length < 2) { setLinkHits([]); return; }
+    let cancelled = false;
+    const t = setTimeout(async () => {
+      const { data } = await supabase.from('accounts')
+        .select('id, name, country').ilike('name', '%' + q + '%')
+        .neq('id', accountId).order('name').limit(8);
+      if (!cancelled) setLinkHits(data || []);
+    }, 250);
+    return () => { cancelled = true; clearTimeout(t); };
+  }, [linkQuery, accountId]);
+
+  function resetDraft() {
+    setDraft({ kind: draft.kind, name: '', country: '', platform: '', licenses: '',
+               status: 'open', parent_id: '', website: '', linked_account_id: '' });
+    setLinkQuery(''); setLinkHits([]);
+  }
+
   async function save() {
     if (!draft.name.trim()) return;
     setAdding(true);
     const { error } = await supabase.from('account_divisions').insert({
       account_id: accountId,
+      kind: draft.kind,
       name: draft.name.trim(),
       country: draft.country.trim() || null,
       platform: draft.platform || null,
       licenses: draft.licenses === '' ? null : Number(draft.licenses),
       status: draft.status,
+      parent_id: draft.kind === 'division' && draft.parent_id ? draft.parent_id : null,
+      website: draft.kind === 'subsidiary' ? (draft.website.trim() || null) : null,
+      linked_account_id: draft.kind === 'subsidiary' ? (draft.linked_account_id || null) : null,
     });
     setAdding(false);
     if (error) { toast.error(error.message); return; }
-    toast.success('Division added to ' + accountName);
-    setDraft({ name: '', country: '', platform: '', licenses: '', status: 'open' });
+    toast.success((draft.kind === 'subsidiary' ? 'Subsidiary' : 'Division') + ' added to ' + accountName);
+    resetDraft();
     await load(); onChanged();
   }
 
@@ -223,36 +286,63 @@ function Divisions({ accountId, accountName, onChanged }) {
   }
 
   async function remove(d) {
+    const children = d.kind === 'subsidiary' ? list.filter(x => x.parent_id === d.id).length : 0;
+    if (children > 0 && !window.confirm(
+      d.name + ' has ' + children + ' division' + (children === 1 ? '' : 's') +
+      ' under it. Removing it keeps them, moved up to sit directly under ' + accountName + '. Continue?'
+    )) return;
     const { error } = await supabase.from('account_divisions').delete().eq('id', d.id);
     if (error) { toast.error(error.message); return; }
     toast.success(d.name + ' removed');
     await load(); onChanged();
   }
 
+  const isSub = draft.kind === 'subsidiary';
+  const linkedName = draft.linked_account_id
+    ? (linkHits.find(h => h.id === draft.linked_account_id) || {}).name
+    : '';
+
   return (
     <div style={{ background: '#fcfcfb', borderTop: '0.5px solid #f0f0ee', padding: '14px 16px' }}>
       <CustomerFacts accountId={accountId} onChanged={onChanged} />
 
       <div style={{ fontSize: 11, fontWeight: 600, color: '#888', textTransform: 'uppercase',
-                    letterSpacing: 0.3, marginBottom: 8 }}>Divisions</div>
+                    letterSpacing: 0.3, marginBottom: 8 }}>
+        Corporate structure
+        {subsidiaries.length > 0 && (
+          <span style={{ fontWeight: 500, textTransform: 'none', letterSpacing: 0, color: '#aaa' }}>
+            {'  '}{subsidiaries.length} subsidiar{subsidiaries.length === 1 ? 'y' : 'ies'},{' '}
+            {list.length - subsidiaries.length} division{list.length - subsidiaries.length === 1 ? '' : 's'}
+          </span>
+        )}
+      </div>
 
       {loading ? (
         <div style={{ fontSize: 12.5, color: '#aaa' }}>Loading...</div>
       ) : list.length === 0 ? (
         <div style={{ fontSize: 12.5, color: '#9ca3af', marginBottom: 10 }}>
-          Nothing mapped yet. Add the business unit or country already using ACCELQ, then the ones that are not.
+          Nothing mapped yet. Add the subsidiary or division already using ACCELQ, then the ones that are not.
         </div>
       ) : (
         <div style={{ marginBottom: 10 }}>
-          {list.map(d => {
+          {ordered.map(({ row: d, depth }) => {
             const s = STATUS[d.status] || STATUS.open;
+            const sub = d.kind === 'subsidiary';
             return (
               <div key={d.id} style={{ display: 'grid', gridTemplateColumns: '1fr 120px 90px 110px 170px',
                                        gap: 10, alignItems: 'center', padding: '7px 0',
                                        borderTop: '0.5px solid #f0f0ee', fontSize: 12.5 }}>
-                <div>
-                  <span style={{ color: '#111' }}>{d.name}</span>
-                  {d.country && <span style={{ color: '#9ca3af' }}> / {d.country}</span>}
+                <div style={{ paddingLeft: depth * 18, display: 'flex', alignItems: 'center', gap: 6 }}>
+                  {depth === 1 && <span style={{ color: '#d4d4d0' }}>&#9492;</span>}
+                  <span style={{ color: '#111', fontWeight: sub ? 600 : 400 }}>{d.name}</span>
+                  {sub && <Chip text="Subsidiary" bg="#faf5ff" fg="#7c3aed" />}
+                  {d.country && <span style={{ color: '#9ca3af' }}>/ {d.country}</span>}
+                  {d.linked && (
+                    <Link to={'/contacts?account=' + d.linked.id}
+                          style={{ fontSize: 11.5, color: '#2563eb', textDecoration: 'none' }}>
+                      in the book
+                    </Link>
+                  )}
                 </div>
                 <span style={{ color: d.platform ? '#7c3aed' : '#ccc' }}>{d.platform || '-'}</span>
                 <span style={{ color: d.licenses ? '#374151' : '#ccc' }}>{d.licenses == null ? '-' : d.licenses}</span>
@@ -274,23 +364,44 @@ function Divisions({ accountId, accountName, onChanged }) {
         </div>
       )}
 
-      <div style={{ display: 'grid', gridTemplateColumns: '1.4fr 1fr 1fr 90px 110px auto', gap: 8, alignItems: 'end' }}>
+      <div style={{ display: 'grid', gridTemplateColumns: '110px 1.4fr 1fr 1fr 90px 110px auto',
+                    gap: 8, alignItems: 'end' }}>
         <div>
-          <label style={label}>Division *</label>
+          <label style={label}>Type</label>
+          <select value={draft.kind}
+                  onChange={e => setDraft({ ...draft, kind: e.target.value, parent_id: '', website: '', linked_account_id: '' })}
+                  style={input}>
+            <option value="division">Division</option>
+            <option value="subsidiary">Subsidiary</option>
+          </select>
+        </div>
+        <div>
+          <label style={label}>{isSub ? 'Subsidiary *' : 'Division *'}</label>
           <input value={draft.name} onChange={e => setDraft({ ...draft, name: e.target.value })}
-                 placeholder="e.g. Finance" style={input} />
+                 placeholder={isSub ? 'e.g. Jaguar Land Rover' : 'e.g. Finance'} style={input} />
+        </div>
+        <div>
+          {isSub ? (
+            <>
+              <label style={label}>Website</label>
+              <input value={draft.website} onChange={e => setDraft({ ...draft, website: e.target.value })}
+                     placeholder="e.g. jaguarlandrover.com" style={input} />
+            </>
+          ) : (
+            <>
+              <label style={label}>Sits under</label>
+              <select value={draft.parent_id} onChange={e => setDraft({ ...draft, parent_id: e.target.value })}
+                      style={input}>
+                <option value="">{accountName} directly</option>
+                {subsidiaries.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
+              </select>
+            </>
+          )}
         </div>
         <div>
           <label style={label}>Country</label>
           <input value={draft.country} onChange={e => setDraft({ ...draft, country: e.target.value })}
                  placeholder="e.g. Germany" style={input} />
-        </div>
-        <div>
-          <label style={label}>Platform</label>
-          <select value={draft.platform} onChange={e => setDraft({ ...draft, platform: e.target.value })} style={input}>
-            <option value="">-</option>
-            {PLATFORMS.map(p => <option key={p} value={p}>{p}</option>)}
-          </select>
         </div>
         <div>
           <label style={label}>Licenses</label>
@@ -313,6 +424,37 @@ function Divisions({ accountId, accountName, onChanged }) {
         </button>
       </div>
 
+      <div style={{ display: 'grid', gridTemplateColumns: '110px 1.4fr 1fr', gap: 8, marginTop: 8 }}>
+        <div />
+        <div>
+          <label style={label}>Platform</label>
+          <select value={draft.platform} onChange={e => setDraft({ ...draft, platform: e.target.value })} style={input}>
+            <option value="">-</option>
+            {PLATFORMS.map(p => <option key={p} value={p}>{p}</option>)}
+          </select>
+        </div>
+        {isSub && (
+          <div style={{ position: 'relative' }}>
+            <label style={label}>Already in the book</label>
+            <input value={draft.linked_account_id ? (linkedName || 'Linked') : linkQuery}
+                   onChange={e => { setDraft({ ...draft, linked_account_id: '' }); setLinkQuery(e.target.value); }}
+                   placeholder="Search accounts" style={input} />
+            {!draft.linked_account_id && linkHits.length > 0 && (
+              <div style={{ position: 'absolute', zIndex: 5, top: '100%', left: 0, right: 0, background: '#fff',
+                            border: '1px solid #e8e8e4', borderRadius: 8, marginTop: 2, overflow: 'hidden',
+                            boxShadow: '0 4px 12px rgba(0,0,0,0.06)' }}>
+                {linkHits.map(h => (
+                  <div key={h.id} onClick={() => { setDraft({ ...draft, linked_account_id: h.id }); setLinkHits([]); }}
+                       style={{ padding: '6px 10px', fontSize: 12.5, cursor: 'pointer', color: '#111' }}>
+                    {h.name}{h.country ? <span style={{ color: '#9ca3af' }}> / {h.country}</span> : null}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+
       <div style={{ marginTop: 10, display: 'flex', gap: 14 }}>
         <Link to={'/accounts?account=' + accountId} style={{ fontSize: 12, color: '#2563eb', textDecoration: 'none' }}>
           Open in Accounts
@@ -324,6 +466,7 @@ function Divisions({ accountId, accountName, onChanged }) {
     </div>
   );
 }
+
 
 // The three facts that make an expansion email warm rather than cold. Kept on
 // accounts.custom so nothing is added to the shared schema for one team.
