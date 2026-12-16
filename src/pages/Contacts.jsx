@@ -71,6 +71,10 @@ export default function Contacts() {
   const [totalCount, setTotalCount] = useState(0);
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const [industries, setIndustries]   = useState([]);
+  // Account Development only: which entity of the group each contact sits in.
+  // Loaded per visible page so a long contact list never pulls the whole table.
+  const acctDev = profile?.teamConfig?.features?.accountDevelopment === true;
+  const [divisionsByAccount, setDivisionsByAccount] = useState({});
   const [pitchTypes, setPitchTypes]   = useState([]);
   const [personas, setPersonas]       = useState([]);
   const [campaigns, setCampaigns]     = useState([]);
@@ -604,6 +608,33 @@ export default function Contacts() {
     });
   }
 
+  useEffect(() => {
+    if (!acctDev) return;
+    const ids = [...new Set((paginated || []).map(c => c.account_id).filter(Boolean))];
+    if (ids.length === 0) return;
+    let cancelled = false;
+    (async () => {
+      const byAccount = {};
+      for (let i = 0; i < ids.length; i += 100) {
+        const { data } = await supabase.from('account_divisions')
+          .select('id, account_id, name, kind, platform')
+          .in('account_id', ids.slice(i, i + 100)).order('name');
+        (data || []).forEach(d => {
+          (byAccount[d.account_id] = byAccount[d.account_id] || []).push(d);
+        });
+      }
+      if (!cancelled) setDivisionsByAccount(byAccount);
+    })();
+    return () => { cancelled = true; };
+  }, [acctDev, paginated]);
+
+  async function setContactDivision(contactId, divisionId) {
+    const { error } = await supabase.from('contacts')
+      .update({ division_id: divisionId || null }).eq('id', contactId);
+    if (error) { toast.error(error.message); return; }
+    setContacts(prev => prev.map(x => x.id === contactId ? { ...x, division_id: divisionId || null } : x));
+  }
+
   return (
     <>
     <div style={{ padding: '24px 28px' }}>
@@ -1039,16 +1070,18 @@ export default function Contacts() {
                   <div style={{ position: 'absolute', top: '100%', left: 0, zIndex: 50, marginTop: 4, fontSize: 11, color: '#6b7280', background: '#fff', padding: '4px 10px', borderRadius: 6, border: '1px solid #e5e7eb' }}>Selecting…</div>
                 )}
               </th>
-              {['Name', 'Company', 'Email', 'Title', 'Status', 'Response', 'Date Added', 'Last Reached Out', 'Actions'].map(h => (
+              {['Name', 'Company', 'Email', 'Title',
+                ...(acctDev ? ['Division', 'Technology'] : []),
+                'Status', 'Response', 'Date Added', 'Last Reached Out', 'Actions'].map(h => (
                 <th key={h} style={{ padding: '10px 14px', textAlign: 'left', fontSize: 11, color: '#999', fontWeight: 600, textTransform: 'uppercase', letterSpacing: 0.4 }}>{h}</th>
               ))}
             </tr>
           </thead>
           <tbody>
             {loading ? (
-              <tr><td colSpan={10} style={{ padding: 40, textAlign: 'center', color: '#aaa' }}>Loading…</td></tr>
+              <tr><td colSpan={acctDev ? 12 : 10} style={{ padding: 40, textAlign: 'center', color: '#aaa' }}>Loading…</td></tr>
             ) : totalCount === 0 ? (
-              <tr><td colSpan={10} style={{ padding: 40, textAlign: 'center', color: '#aaa' }}>
+              <tr><td colSpan={acctDev ? 12 : 10} style={{ padding: 40, textAlign: 'center', color: '#aaa' }}>
                 {contacts.length === 0 ? 'No contacts yet — import a CSV to get started' : 'No contacts match your filter'}
               </td></tr>
             ) : paginated.map(c => {
@@ -1074,6 +1107,44 @@ export default function Contacts() {
                   <td style={{ padding: '10px 14px', color: '#444' }}>{c.company || '—'}</td>
                   <td style={{ padding: '10px 14px', color: '#666' }}>{c.email || '—'}</td>
                   <td style={{ padding: '10px 14px', color: '#666' }}>{c.title || '—'}</td>
+                  {acctDev && (
+                    <td style={{ padding: '10px 14px' }}>
+                      {(divisionsByAccount[c.account_id] || []).length === 0 ? (
+                        <span style={{ color: '#ccc', fontSize: 12 }}
+                              title="No divisions mapped on this account yet">—</span>
+                      ) : (
+                        <select value={c.division_id || ''}
+                                onChange={e => setContactDivision(c.id, e.target.value)}
+                                style={{ fontSize: 12, padding: '3px 6px', borderRadius: 6,
+                                         border: '1px solid #e5e7eb', background: '#fff',
+                                         color: c.division_id ? '#111' : '#9ca3af', maxWidth: 170 }}>
+                          <option value="">Not set</option>
+                          {(divisionsByAccount[c.account_id] || []).map(d => (
+                            <option key={d.id} value={d.id}>{d.name}</option>
+                          ))}
+                        </select>
+                      )}
+                    </td>
+                  )}
+                  {acctDev && (
+                    <td style={{ padding: '10px 14px' }}>
+                      {(() => {
+                        const tech = Array.isArray(c.pitch_types) && c.pitch_types.length > 0
+                          ? c.pitch_types
+                          : (c.pitch_type ? [c.pitch_type] : []);
+                        if (tech.length === 0) return <span style={{ color: '#ccc', fontSize: 12 }}>—</span>;
+                        return (
+                          <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
+                            {tech.map(t => (
+                              <span key={t} style={{ fontSize: 11, fontWeight: 600, padding: '2px 8px',
+                                                     borderRadius: 10, background: '#faf5ff', color: '#7c3aed',
+                                                     whiteSpace: 'nowrap' }}>{t}</span>
+                            ))}
+                          </div>
+                        );
+                      })()}
+                    </td>
+                  )}
                   <td style={{ padding: '10px 14px' }}>
                     <span style={{ padding: '3px 9px', borderRadius: 20, fontSize: 11, background: ss.bg, color: ss.color, fontWeight: 600, whiteSpace: 'nowrap' }}>
                       {STATUS_LABELS[c.status] || c.status}
