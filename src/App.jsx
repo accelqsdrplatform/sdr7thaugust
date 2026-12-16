@@ -11,7 +11,7 @@ const ForgotPassword = lazy(() => import('./pages/ForgotPassword'));
 const ResetPassword  = lazy(() => import('./pages/ResetPassword'));
 const PendingApproval = lazy(() => import('./pages/PendingApproval'));
 const MfaSetup      = lazy(() => import('./pages/MfaSetup'));
-const Loop          = lazy(() => import('./pages/Loop'));
+const Community     = lazy(() => import('./pages/Community'));
 const MfaChallenge  = lazy(() => import('./pages/MfaChallenge'));
 const Dashboard    = lazy(() => import('./pages/Dashboard'));
 const Contacts     = lazy(() => import('./pages/Contacts'));
@@ -152,7 +152,7 @@ export default function App() {
               <Route path="portfolio" element={<PortfolioOverview />} />
               <Route path="kpi" element={<KPI />} />
               <Route path="dashboard-analytics" element={<DashboardAnalytics />} />
-              <Route path="owner-leaderboard" element={<OwnerLeaderboard />} /> <Route path="loop" element={<Loop />} />
+              <Route path="owner-leaderboard" element={<OwnerLeaderboard />} /> <Route path="community" element={<Community />} />
             </Route>
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
