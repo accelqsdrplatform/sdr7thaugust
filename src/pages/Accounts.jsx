@@ -4,7 +4,8 @@ import { supabase } from '../lib/supabase';
 import { useAuth } from '../context/AuthContext';
 import { GICS_SECTORS } from '../constants/industries';
 import { toast } from 'sonner';
-import BulkSelectPopover from '../components/BulkSelectPopover'; import { useTeamScope } from '../context/TeamScopeContext';
+import BulkSelectPopover from '../components/BulkSelectPopover';
+import AccountDevPanel from '../components/AccountDevPanel'; import { useTeamScope } from '../context/TeamScopeContext';
 
 const LEGACY_TOOLS = ['selenium','uft','tosca','soapui','qtp','silktest','winrunner','loadrunner','jmeter','rational'];
 const MODERN_TOOLS = ['cypress','playwright','webdriverio','testcafe','k6','appium','detox','jest','pytest','robot framework'];
@@ -1953,9 +1954,14 @@ if (r.employee_count_range && !data.employee_count) updates.employee_count = r.e
     toast.success(`Bulk enrich done: ${enrichedCount} enriched, ${noMatchCount} no match, ${failedCount} failed`);
   }
 
+  // Account Development gets one extra tab, from the signed-in user's own
+  // team config -- the same switch the Events feature uses. Every other team
+  // sees the four tabs they always had.
+  const acctDevEnabled = profile?.teamConfig?.features?.accountDevelopment === true;
   const TABS = [
     { key: 'overview',  label: 'Overview'  },
     { key: 'contacts',  label: 'Contacts' },
+    ...(acctDevEnabled ? [{ key: 'accountdev', label: 'Account Development' }] : []),
     { key: 'techstack', label: 'Tech Stack' },
     { key: 'notes',     label: 'Notes' },
   ];
@@ -2566,6 +2572,18 @@ if (r.employee_count_range && !data.employee_count) updates.employee_count = r.e
         )}
 
         {/* TECH STACK TAB */}
+        {activeTab === 'accountdev' && acctDevEnabled && (
+          <div style={{ padding: '18px 24px' }}>
+            <AccountDevPanel
+              accountId={data.id}
+              accountName={data.name}
+              account={data}
+              contacts={contacts}
+              onAccountChanged={onUpdate}
+            />
+          </div>
+        )}
+
         {activeTab === 'techstack' && (
           <div style={{ maxWidth: 860 }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16, padding: '12px 16px', background: 'linear-gradient(135deg, #f5f3ff, #eff6ff)', borderRadius: 12, border: '1px solid #ddd6fe' }}>
