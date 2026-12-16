@@ -300,7 +300,7 @@ serve(async (req) => {
   }
 
   try {
-    const { action, contact, stage, accountResearch, accountNote, priorEmails, customPrompt, customWritingRules, customStageConfig, customSubjectHint } = await req.json()
+    const { action, contact, stage, accountResearch, accountNote, priorEmails, customPrompt, customWritingRules, customStageConfig, customSubjectHint, expansion } = await req.json()
 
     // Settings > My Writing Prompts calls this to show the real current default
     // text, pre-filled, before a rep writes their own version -- no AI call needed.
@@ -482,6 +482,43 @@ Never say to them: ${personaProfile.never}
 CTA they accept: ${personaProfile.cta}
 ` : ''
 
+    // ---- 9b. Expansion (Account Development only) ----
+    // These people are not strangers: colleagues of theirs already use ACCELQ.
+    // Everything here was entered or confirmed by the rep, so unlike the rest of
+    // the prompt it may be stated as fact about THIS company rather than hedged
+    // as generally true of companies like them. That difference is the whole
+    // point of the team - a hedged expansion email is a cold email with a
+    // familiar logo on it.
+    let expansionBlock = ''
+    if (expansion && expansion.isCustomer) {
+      const live = Array.isArray(expansion.liveDivisions) ? expansion.liveDivisions : []
+      const open = Array.isArray(expansion.openDivisions) ? expansion.openDivisions : []
+      const liveLine = live.length
+        ? live.map((d: any) => d.name + (d.country ? ' (' + d.country + ')' : '') + (d.platform ? ' on ' + d.platform : '') + (d.licenses ? ', ' + d.licenses + ' seats' : '')).join('; ')
+        : 'not recorded'
+      expansionBlock = `========================================
+THEY ARE ALREADY A CUSTOMER
+========================================
+${expansion.customerSince ? 'A customer since ' + expansion.customerSince + '.' : 'An existing customer.'}
+${expansion.totalLicenses ? 'Licences live across the company: ' + expansion.totalLicenses + '.' : ''}
+Already live: ${liveLine}
+${open.length ? 'Not yet using ACCELQ: ' + open.map((d: any) => d.name + (d.country ? ' (' + d.country + ')' : '')).join('; ') : ''}
+${expansion.relationshipOwner ? 'Relationship owner: ' + expansion.relationshipOwner + '.' : ''}
+
+Write this as someone reaching across a company we already work in, not as a
+stranger. Specifically:
+- Open from the existing relationship, not from a cold hook or a trigger event.
+- You MAY state the facts above about ${contact.company} directly - a colleague
+  recorded them. Do not hedge them as "companies like yours".
+- Do not claim results, savings or satisfaction that are not listed above.
+- Do not imply this person already knows us or has used the product themselves.
+  Their division has not.
+- The ask is a short conversation about their part of the business, not a demo
+  of something the company already owns.
+- Never say "I noticed" or "I saw that" about anything in this block.
+`
+    }
+
     // ---- 10. Industry stake ----
     const stake = findIndustryStake(industry)
     const industryStakeBlock = stake ? `========================================
@@ -597,6 +634,7 @@ Return ONLY valid JSON:
       ledgerBlock,
       verifiedProofBlock,
       accountUnderstandingBlock,
+      expansionBlock,
       stageBlock,
       platformBlock,
       campaignBlock,
