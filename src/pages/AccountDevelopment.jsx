@@ -231,6 +231,8 @@ function Divisions({ accountId, accountName, onChanged }) {
 
   return (
     <div style={{ background: '#fcfcfb', borderTop: '0.5px solid #f0f0ee', padding: '14px 16px' }}>
+      <CustomerFacts accountId={accountId} onChanged={onChanged} />
+
       <div style={{ fontSize: 11, fontWeight: 600, color: '#888', textTransform: 'uppercase',
                     letterSpacing: 0.3, marginBottom: 8 }}>Divisions</div>
 
@@ -318,6 +320,82 @@ function Divisions({ accountId, accountName, onChanged }) {
         <Link to={'/contacts?account=' + accountId} style={{ fontSize: 12, color: '#2563eb', textDecoration: 'none' }}>
           Contacts at this account
         </Link>
+      </div>
+    </div>
+  );
+}
+
+// The three facts that make an expansion email warm rather than cold. Kept on
+// accounts.custom so nothing is added to the shared schema for one team.
+function CustomerFacts({ accountId, onChanged }) {
+  const [draft, setDraft] = useState({ customer_since: '', renewal_date: '', relationship_owner: '' });
+  const [loaded, setLoaded] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [dirty, setDirty] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    supabase.from('accounts').select('custom').eq('id', accountId).single()
+      .then(({ data }) => {
+        if (cancelled) return;
+        const c = data?.custom || {};
+        setDraft({
+          customer_since: c.customer_since || '',
+          renewal_date: c.renewal_date || '',
+          relationship_owner: c.relationship_owner || '',
+        });
+        setLoaded(true);
+      });
+    return () => { cancelled = true; };
+  }, [accountId]);
+
+  async function save() {
+    setSaving(true);
+    // Merge rather than replace: other teams may keep their own keys here.
+    const { data } = await supabase.from('accounts').select('custom').eq('id', accountId).single();
+    const merged = { ...(data?.custom || {}), ...draft };
+    Object.keys(merged).forEach(k => { if (merged[k] === '') delete merged[k]; });
+    const { error } = await supabase.from('accounts')
+      .update({ custom: merged, updated_at: new Date().toISOString() }).eq('id', accountId);
+    setSaving(false);
+    if (error) { toast.error(error.message); return; }
+    toast.success('Customer details saved');
+    setDirty(false);
+    onChanged();
+  }
+
+  function set(k, v) { setDraft(d => ({ ...d, [k]: v })); setDirty(true); }
+
+  if (!loaded) return null;
+
+  return (
+    <div style={{ marginBottom: 16 }}>
+      <div style={{ fontSize: 11, fontWeight: 600, color: '#888', textTransform: 'uppercase',
+                    letterSpacing: 0.3, marginBottom: 8 }}>Customer details</div>
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1.4fr auto', gap: 8, alignItems: 'end' }}>
+        <div>
+          <label style={label}>Customer since</label>
+          <input value={draft.customer_since} onChange={e => set('customer_since', e.target.value)}
+                 placeholder="e.g. 2024" style={input} />
+        </div>
+        <div>
+          <label style={label}>Renewal date</label>
+          <input value={draft.renewal_date} onChange={e => set('renewal_date', e.target.value)}
+                 placeholder="e.g. 2027-03-31" style={input} />
+        </div>
+        <div>
+          <label style={label}>Who owns the relationship</label>
+          <input value={draft.relationship_owner} onChange={e => set('relationship_owner', e.target.value)}
+                 placeholder="e.g. Priya, CSM" style={input} />
+        </div>
+        <button onClick={save} disabled={!dirty || saving}
+                style={{ ...btnPrimary, opacity: (!dirty || saving) ? 0.5 : 1,
+                         cursor: (!dirty || saving) ? 'not-allowed' : 'pointer' }}>
+          {saving ? 'Saving...' : 'Save'}
+        </button>
+      </div>
+      <div style={{ fontSize: 11, color: '#bbb', marginTop: 6 }}>
+        These go into the email as facts about this company, so only record what you can stand behind.
       </div>
     </div>
   );

@@ -1,6 +1,7 @@
 import { useEffect, useState, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
+import { TEAM_CODE } from '../lib/team';
 import { useAuth } from '../context/AuthContext'; import { useTeamScope } from '../context/TeamScopeContext';
 import { toast } from 'sonner';
 import BulkSelectPopover from '../components/BulkSelectPopover';
@@ -107,6 +108,27 @@ function formatDateShort(d) {
   return date.toLocaleDateString('en-GB',{day:'2-digit',month:'short'});
 }
 
+
+// Account Development writes to people inside companies that already use
+// ACCELQ. Only that team sends this, and only when the account actually has
+// customer details recorded - otherwise the email stays cold, which is correct.
+function expansionFor(account, divisions) {
+  if (TEAM_CODE !== 'ACCT_DEV' || !account) return null;
+  const c = account.custom || {};
+  const list = Array.isArray(divisions) ? divisions : [];
+  const live = list.filter(d => d.status === 'live');
+  if (!c.customer_since && live.length === 0) return null;
+  return {
+    isCustomer: true,
+    customerSince: c.customer_since || null,
+    renewalDate: c.renewal_date || null,
+    relationshipOwner: c.relationship_owner || null,
+    totalLicenses: live.reduce((n, d) => n + (d.licenses || 0), 0) || null,
+    liveDivisions: live.map(d => ({ name: d.name, country: d.country, platform: d.platform, licenses: d.licenses })),
+    openDivisions: list.filter(d => d.status !== 'live').map(d => ({ name: d.name, country: d.country })),
+  };
+}
+
 export default function FollowUps() {
   const { user, profile } = useAuth();
   const canViewAll = ['admin','sub-admin'].includes(profile?.role); const { teamScope } = useTeamScope();
@@ -130,6 +152,7 @@ export default function FollowUps() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [contacts,       setContacts]       = useState([]);
   const [accounts,       setAccounts]       = useState({});
+  const [divisionsByAccount, setDivisionsByAccount] = useState({});
   const [sentEmails,     setSentEmails]     = useState({});
   const [lists,          setLists]          = useState([]);
   const [contactListMap, setContactListMap] = useState({});
@@ -240,7 +263,7 @@ export default function FollowUps() {
       .or('bounced.is.null,bounced.eq.false')
       .order('last_contacted',{ascending:false,nullsFirst:false})
       .limit(QUEUE_LIMIT);
-    let aQuery = supabase.from('accounts').select('id,name,industry,research,testing_tools,enterprise_apps,saas_apps,employee_count,revenue_millions').limit(QUEUE_LIMIT); if (tierAccountIds) aQuery = aQuery.in('id', tierAccountIds.length ? tierAccountIds : ['00000000-0000-0000-0000-000000000000']);
+    let aQuery = supabase.from('accounts').select('id,name,industry,research,testing_tools,enterprise_apps,saas_apps,employee_count,revenue_millions,custom').limit(QUEUE_LIMIT); if (tierAccountIds) aQuery = aQuery.in('id', tierAccountIds.length ? tierAccountIds : ['00000000-0000-0000-0000-000000000000']);
     if (teamScope) aQuery=aQuery.eq('team_id',teamScope); else if (!viewAll||!canViewAll) aQuery=aQuery.eq('owner_id',user.id);
     const [cRes,aRes,lRes]=await Promise.all([
       cQuery, aQuery,
@@ -285,6 +308,23 @@ export default function FollowUps() {
     const accMap={};
     (aRes.data||[]).forEach(a=>{accMap[a.id]=a;});
     setAccounts(accMap);
+
+    // Account Development needs each account's divisions to write a warm email.
+    // Only that team pays for the query, and it is chunked so a long queue does
+    // not build a URL the server rejects.
+    if (TEAM_CODE === 'ACCT_DEV') {
+      const ids = Object.keys(accMap);
+      const byAccount = {};
+      for (let i = 0; i < ids.length; i += 100) {
+        const { data: divs } = await supabase.from('account_divisions')
+          .select('account_id,name,country,platform,licenses,status')
+          .in('account_id', ids.slice(i, i + 100));
+        (divs || []).forEach(d => {
+          (byAccount[d.account_id] = byAccount[d.account_id] || []).push(d);
+        });
+      }
+      setDivisionsByAccount(byAccount);
+    }
     const emailMap={};
     (lRes.data||[]).forEach(row=>{
       if(!emailMap[row.contact_id]) emailMap[row.contact_id]=[];
@@ -379,6 +419,7 @@ export default function FollowUps() {
         customWritingRules:(writingStyles.find(w=>w.id===selectedStyleId)?.prompt_text)||null,
         customStageConfig:(writingStyles.find(w=>w.id===selectedStyleId)?.stage_config?.[emailStage])||null,
         customSubjectHint:(writingStyles.find(w=>w.id===selectedStyleId)?.subject_hint)||null,
+        expansion: expansionFor(account, divisionsByAccount[account.id]),
         accountResearch:{...(account.research||{}), testing_tools:account.testing_tools||[], enterprise_apps:account.enterprise_apps||[], saas_apps:account.saas_apps||[], employees:account.employee_count||null, revenue:account.revenue_millions?('$'+account.revenue_millions+'M'):null}, accountNote:companyNoteMap[contact.company]||account.notes||'',
         senderName, priorEmails,
       }});
