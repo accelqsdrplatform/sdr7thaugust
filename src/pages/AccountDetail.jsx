@@ -6,7 +6,6 @@ import { GICS_SECTORS } from '../constants/industries';
 import { toast } from 'sonner';
 import BulkSelectPopover from '../components/BulkSelectPopover';
 import AccountDevPanel from '../components/AccountDevPanel';
-import { TEAM_CODE } from '../lib/team';
 
 const STATUS_COLORS = {
   prospecting:  { bg: '#e0f2fe', color: '#0369a1' },
@@ -42,7 +41,7 @@ const CONTACT_STATUS_COLORS = {
 export default function AccountDetail() {
   const { id } = useParams();
   const navigate = useNavigate();
-  const { user } = useAuth();
+  const { user, profile } = useAuth();
   const [account, setAccount] = useState(null);
   const [contacts, setContacts] = useState([]);
   const [intents, setIntents] = useState([]);
@@ -222,9 +221,12 @@ export default function AccountDetail() {
   if (!account) return <div style={{ padding: 32, color: '#aaa', textAlign: 'center' }}>Account not found</div>;
 
   const sc = STATUS_COLORS[account.status] || STATUS_COLORS.prospecting;
-  // Account Development gets one extra tab. Other teams never see it, so
-  // their account page is unchanged.
-  const tabs = TEAM_CODE === 'ACCT_DEV'
+  // Account Development gets one extra tab. Gated on the signed-in user's own
+  // team config, the same switch the Events feature and the sidebar use -- not
+  // on the build-time TEAM_CODE, which is only set on the separate per-team
+  // builds and is unset on the shared site.
+  const isAcctDev = profile?.teamConfig?.features?.accountDevelopment === true;
+  const tabs = isAcctDev
     ? ['overview', 'contacts', 'ad', 'intents', 'notes']
     : ['overview', 'contacts', 'intents', 'notes'];
 

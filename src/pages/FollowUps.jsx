@@ -1,7 +1,6 @@
 import { useEffect, useState, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
-import { TEAM_CODE } from '../lib/team';
 import { useAuth } from '../context/AuthContext'; import { useTeamScope } from '../context/TeamScopeContext';
 import { toast } from 'sonner';
 import BulkSelectPopover from '../components/BulkSelectPopover';
@@ -112,8 +111,8 @@ function formatDateShort(d) {
 // Account Development writes to people inside companies that already use
 // ACCELQ. Only that team sends this, and only when the account actually has
 // customer details recorded - otherwise the email stays cold, which is correct.
-function expansionFor(account, divisions) {
-  if (TEAM_CODE !== 'ACCT_DEV' || !account) return null;
+function expansionFor(account, divisions, isAcctDev) {
+  if (!isAcctDev || !account) return null;
   const c = account.custom || {};
   const list = Array.isArray(divisions) ? divisions : [];
   const live = list.filter(d => d.status === 'live');
@@ -141,6 +140,8 @@ function expansionFor(account, divisions) {
 
 export default function FollowUps() {
   const { user, profile } = useAuth();
+  // Same team switch the rest of the app uses; TEAM_CODE is unset on the shared build.
+  const isAcctDev = profile?.teamConfig?.features?.accountDevelopment === true;
   const canViewAll = ['admin','sub-admin'].includes(profile?.role); const { teamScope } = useTeamScope();
   const [eventContactIds, setEventContactIds] = useState(new Set());
   const [eventPhaseById, setEventPhaseById] = useState({});
@@ -322,7 +323,7 @@ export default function FollowUps() {
     // Account Development needs each account's divisions to write a warm email.
     // Only that team pays for the query, and it is chunked so a long queue does
     // not build a URL the server rejects.
-    if (TEAM_CODE === 'ACCT_DEV') {
+    if (isAcctDev) {
       const ids = Object.keys(accMap);
       const byAccount = {};
       for (let i = 0; i < ids.length; i += 100) {
@@ -429,7 +430,7 @@ export default function FollowUps() {
         customWritingRules:(writingStyles.find(w=>w.id===selectedStyleId)?.prompt_text)||null,
         customStageConfig:(writingStyles.find(w=>w.id===selectedStyleId)?.stage_config?.[emailStage])||null,
         customSubjectHint:(writingStyles.find(w=>w.id===selectedStyleId)?.subject_hint)||null,
-        expansion: expansionFor(account, divisionsByAccount[account.id]),
+        expansion: expansionFor(account, divisionsByAccount[account.id], isAcctDev),
         accountResearch:{...(account.research||{}), testing_tools:account.testing_tools||[], enterprise_apps:account.enterprise_apps||[], saas_apps:account.saas_apps||[], employees:account.employee_count||null, revenue:account.revenue_millions?('$'+account.revenue_millions+'M'):null}, accountNote:companyNoteMap[contact.company]||account.notes||'',
         senderName, priorEmails,
       }});
