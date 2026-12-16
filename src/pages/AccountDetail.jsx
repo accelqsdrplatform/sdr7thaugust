@@ -5,6 +5,8 @@ import { useAuth } from '../context/AuthContext';
 import { GICS_SECTORS } from '../constants/industries';
 import { toast } from 'sonner';
 import BulkSelectPopover from '../components/BulkSelectPopover';
+import AccountDevPanel from '../components/AccountDevPanel';
+import { TEAM_CODE } from '../lib/team';
 
 const STATUS_COLORS = {
   prospecting:  { bg: '#e0f2fe', color: '#0369a1' },
@@ -220,7 +222,11 @@ export default function AccountDetail() {
   if (!account) return <div style={{ padding: 32, color: '#aaa', textAlign: 'center' }}>Account not found</div>;
 
   const sc = STATUS_COLORS[account.status] || STATUS_COLORS.prospecting;
-  const tabs = ['overview', 'contacts', 'intents', 'notes'];
+  // Account Development gets one extra tab. Other teams never see it, so
+  // their account page is unchanged.
+  const tabs = TEAM_CODE === 'ACCT_DEV'
+    ? ['overview', 'contacts', 'ad', 'intents', 'notes']
+    : ['overview', 'contacts', 'intents', 'notes'];
 
   return (
     <div style={{ padding: 24, maxWidth: 1100 }}>
@@ -376,7 +382,7 @@ export default function AccountDetail() {
             style={{ padding: '10px 20px', border: 'none', background: 'none', cursor: 'pointer', fontSize: 13,
               color: tab === t ? '#2563eb' : '#888', fontWeight: tab === t ? 600 : 400,
               borderBottom: tab === t ? '2px solid #2563eb' : '2px solid transparent', marginBottom: -1 }}>
-            {t === 'overview' ? 'Overview' : t === 'contacts' ? `Contacts (${contacts.length})` : t === 'intents' ? `Intents (${intents.length})` : 'Notes'}
+            {t === 'overview' ? 'Overview' : t === 'contacts' ? `Contacts (${contacts.length})` : t === 'ad' ? 'Account Development' : t === 'intents' ? `Intents (${intents.length})` : 'Notes'}
           </button>
         ))}
       </div>
@@ -716,6 +722,17 @@ export default function AccountDetail() {
             </div>
           )}
         </div>
+      )}
+
+      {/* Account Development Tab */}
+      {tab === 'ad' && (
+        <AccountDevPanel
+          accountId={id}
+          accountName={account.name}
+          account={account}
+          contacts={contacts}
+          onAccountChanged={fetchAll}
+        />
       )}
 
       {/* Notes Tab */}
