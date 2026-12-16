@@ -55,6 +55,13 @@ function seniorityOf(title) {
   return 'Others';
 }
 
+function Chip({ text, bg, fg }) {
+  return (
+    <span style={{ fontSize: 11, fontWeight: 600, padding: '2px 8px', borderRadius: 10,
+                   background: bg, color: fg, whiteSpace: 'nowrap' }}>{text}</span>
+  );
+}
+
 const card = { background: '#fff', border: '0.5px solid #e8e8e4', borderRadius: 10, padding: 16 };
 const label = { fontSize: 11, color: '#999', marginBottom: 4, display: 'block' };
 const input = {
