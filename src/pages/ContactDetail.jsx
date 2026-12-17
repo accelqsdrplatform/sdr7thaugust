@@ -3,7 +3,7 @@ import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../context/AuthContext';
 import { inferFromTitle } from '../utils/inferContact'; import { markContactBounced } from '../utils/bounce';
-import { logEmailResponse, clearEmailResponse, stopSequenceForNotInterested } from '../utils/emailResponses';
+import { logEmailResponse, clearEmailResponse, stopSequenceForResponse, STOP_RESPONSES } from '../utils/emailResponses';
 import { toast } from 'sonner';
 
 const STAGES = ['Fresh','F1','F2','F3','F4','F5'];
@@ -235,9 +235,12 @@ export default function ContactDetail() {
       await supabase.from('contacts').update(update).eq('id', id);
       if (val) await logEmailResponse(id, user.id, val);
       else await clearEmailResponse(id);
-      if (val === 'not_interested') {
-        await stopSequenceForNotInterested(id, user.id);
-        setContact(c => ({ ...c, response_type: val, status: 'unsubscribed', next_followup: null }));
+      if (val) {
+        await stopSequenceForResponse(id, user.id, val);
+        setContact(c => ({
+          ...c, response_type: val, next_followup: null,
+          status: STOP_RESPONSES.includes(val) ? 'unsubscribed' : c.status,
+        }));
         fetchTimeline();
         return;
       }

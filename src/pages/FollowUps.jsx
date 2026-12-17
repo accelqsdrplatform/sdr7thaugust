@@ -4,6 +4,7 @@ import { supabase } from '../lib/supabase';
 import { useAuth } from '../context/AuthContext';
 import { toast } from 'sonner';
 import BulkSelectPopover from '../components/BulkSelectPopover';
+import { STOP_RESPONSES } from '../utils/emailResponses';
 
 const DEFAULT_CADENCE = { Fresh: 3, F1: 3, F2: 4, F3: 7, F4: 7 };
 const STATUS_CADENCE_KEY = { F1: 'Fresh', F2: 'F1', F3: 'F2', F4: 'F3', F5: 'F4' };
@@ -222,7 +223,7 @@ export default function FollowUps() {
       // Anyone who has said no never enters the queue, whatever their status
       // says. Written as an or() because response_type is nullable and a plain
       // neq would also drop every contact who has not responded at all.
-      .or('response_type.is.null,response_type.neq.not_interested')
+      .or('response_type.is.null,and(response_type.neq.not_interested,response_type.neq.cold,response_type.neq.negative)')
       .order('last_contacted',{ascending:false,nullsFirst:false})
       .limit(QUEUE_LIMIT);
     let aQuery = supabase.from('accounts').select('id,name,industry,research,testing_tools,enterprise_apps,saas_apps,employee_count,revenue_millions').limit(QUEUE_LIMIT); if (tierAccountIds) aQuery = aQuery.in('id', tierAccountIds.length ? tierAccountIds : ['00000000-0000-0000-0000-000000000000']);
@@ -237,7 +238,7 @@ export default function FollowUps() {
     if (cRes.error||!rows) {
       let fb=supabase.from('contacts').select('*'); if (tierAccountIds) fb = fb.in('account_id', tierAccountIds.length ? tierAccountIds : ['00000000-0000-0000-0000-000000000000']);
       if (!viewAll||!canViewAll) fb=fb.eq('owner_id',user.id);
-      const fbRes=await fb.in('status',ALL_STAGES).or('bounced.is.null,bounced.eq.false').or('response_type.is.null,response_type.neq.not_interested').order('last_contacted',{ascending:false,nullsFirst:false}).limit(QUEUE_LIMIT);
+      const fbRes=await fb.in('status',ALL_STAGES).or('bounced.is.null,bounced.eq.false').or('response_type.is.null,and(response_type.neq.not_interested,response_type.neq.cold,response_type.neq.negative)').order('last_contacted',{ascending:false,nullsFirst:false}).limit(QUEUE_LIMIT);
       rows=(fbRes.data||[]).filter(c=>c.status!=='Fresh'||(c.status==='Fresh'&&c.next_followup));
     }
     setContacts(rows||[]);
@@ -318,6 +319,13 @@ export default function FollowUps() {
   function toggleAutoGen(){const n=!autoGenerate;setAutoGenerate(n);localStorage.setItem('sdr_auto_generate',String(n));}
 
   async function exportQueueCSV(){ const csvField=v=>{v=(v==null?'':String(v)); var Q=String.fromCharCode(34); var NL=String.fromCharCode(10); var CR=String.fromCharCode(13); var bad=v.indexOf(Q)>-1||v.indexOf(',')>-1||v.indexOf(NL)>-1||v.indexOf(CR)>-1; if(!bad) return v; var out=Q; for(var j=0;j<v.length;j++){var ch=v[j]; out+=ch; if(ch===Q) out+=Q;} out+=Q; return out;}; const fmtDate=v=>{ if(!v) return ''; var s=String(v); var m=s.match(/^(\d{4}-\d{2}-\d{2})/); return m?m[1]:s; }; const allList=[...filteredFresh,...filteredActive]; const list=selectedIds&&selectedIds.size>0?allList.filter(c=>selectedIds.has(c.id)):allList; if(!list.length) return; const ids=list.map(c=>c.id); const { data:acts } = await supabase.from('activity_log').select('contact_id,activity_type,details,created_at').in('contact_id',ids).order('created_at',{ascending:true}); const stageDates={}; (acts||[]).forEach(a=>{ let stage=null; if(a.activity_type==='contact_created') stage='Fresh'; else if(a.activity_type==='status_changed') stage=a.details?.status; else if(a.activity_type==='stage_advanced') stage=a.details?.to; else if(a.activity_type==='email_sent') stage=a.details?.to_stage; if(!stage||!ALL_STAGES.includes(stage)) return; stageDates[a.contact_id]=stageDates[a.contact_id]||{}; if(!stageDates[a.contact_id][stage]) stageDates[a.contact_id][stage]=a.created_at; }); const RESPONSE_LABELS_EXPORT={warm:'Warm',prospect:'Prospect',not_interested:'Not Interested',bounce:'Bounce'}; const STAGE_COLS=[]; ALL_STAGES.forEach(s=>{STAGE_COLS.push(s+' Subject');STAGE_COLS.push(s+' Email');}); const COLUMNS=['id','first_name','last_name','email','phone','location','title','company','account_id','status','next_followup','notes','response_type','linkedin_url','owner_id','created_at','updated_at','last_contacted','sequence_step','response_state','sender_email','pitch','persona','pitch_type','last_touchpoint_date','response_notes','source','bounced','bounced_at','Contact Note','Company Note','Fresh','F1','F2','F3','F4','F5','Response','Current Draft Subject','Current Draft Body','Template','Template Step','Template Status',...STAGE_COLS]; const rows=list.map(c=>{ const sd=stageDates[c.id]||{}; const row={...c}; row.next_followup=fmtDate(c.next_followup); row.created_at=fmtDate(c.created_at); row.updated_at=fmtDate(c.updated_at); row.last_contacted=fmtDate(c.last_contacted); row.last_touchpoint_date=fmtDate(c.last_touchpoint_date); row.bounced_at=fmtDate(c.bounced_at); ALL_STAGES.forEach(s=>{row[s]=sd[s]?fmtDate(sd[s]):'';}); row.Response=c.response_type?(RESPONSE_LABELS_EXPORT[c.response_type]||c.response_type):''; const ta=templateAssignments[c.id]; row.Template=c.track==='templated'?(ta?.template_name||''):''; row['Template Step']=ta?(ta.current_step+' of '+(ta.steps||[]).length):''; row['Template Status']=ta?(ta.status==='completed'?'Sequence Complete':'Active'):''; const taStepObj=ta?(ta.steps||[]).find(s=>s.step_number===ta.current_step):null; row['Contact Note']=contactNoteMap[c.id]||''; row['Company Note']=c.company?(companyNoteMap[c.company]||''):''; const emailsByStage={}; (sentEmails[c.id]||[]).forEach(e=>{ if(e.stage&&!emailsByStage[e.stage]) emailsByStage[e.stage]=e; }); const draft=drafts[c.id]; if(draft&&c.status&&!emailsByStage[c.status]) emailsByStage[c.status]={subject:draft.subject,body:draft.body}; ALL_STAGES.forEach(s=>{ row[s+' Subject']=emailsByStage[s]?.subject||''; row[s+' Email']=emailsByStage[s]?.body||''; }); if(c.track==='templated'){ const taStep1Obj=(ta.steps||[]).find(s=>s.step_number===1); const stepSubject=taStepObj?.subject?applyMergeFields(taStepObj.subject,c,accounts[c.account_id]):''; const stepBody=taStepObj?applyMergeFields(taStepObj.body,c,accounts[c.account_id]):''; row['Current Draft Subject']=stepSubject; row['Current Draft Body']=stepBody; if(ALL_STAGES.includes(c.status)){ row[c.status+' Subject']=stepSubject; row[c.status+' Email']=stepBody; } } else { row['Current Draft Subject']=emailsByStage[c.status]?.subject||''; row['Current Draft Body']=emailsByStage[c.status]?.body||''; } return COLUMNS.map(k=>csvField(row[k])).join(','); }); const csv=[COLUMNS.join(','),...rows].join(String.fromCharCode(10)); const blob=new Blob(['\uFEFF'+csv],{type:'text/csv;charset=utf-8;'}); const url=URL.createObjectURL(blob); const a=document.createElement('a'); a.href=url;a.download='followup_queue_export.csv';a.click(); URL.revokeObjectURL(url); } async function doGenerate(contact,silent=false,customPrompt=null){
+    // Last line of defence. Even from a stale screen or a queue loaded before
+    // the response was recorded, nothing is written for someone who has said
+    // no. Warm and Prospect are not blocked: the rep is meant to reply to those.
+    if (STOP_RESPONSES.includes(contact.response_type)) {
+      if(!silent) toast.error('No email generated: this contact is marked ' + (RESPONSE_META[contact.response_type]?.label || contact.response_type) + '.');
+      return;
+    }
     if(!silent){setDrafting(contact.id);setDraftOpen(contact.id);}
     const account=accounts[contact.account_id]||{};
     const senderName=profile?.full_name||user?.email?.split('@')[0]||'SDR';
