@@ -35,19 +35,28 @@ export async function clearEmailResponse(contactId) {
   }
 }
 
-// A rep marking "Not Interested" means the person said no. Before this,
-// marking it only wrote response_type: contacts stayed at F1-F5 with a live
-// next_followup, so the follow-up queue (which filters on status alone) kept
-// serving them up and more emails went out. Marking it now actually stops the
-// sequence, which is what everyone assumed the button already did.
-export async function stopSequenceForNotInterested(contactId, actorId) {
+// Responses that mean "stop": the person is not a live opportunity, so they
+// leave the follow-up queue entirely. Warm and Prospect are deliberately NOT
+// here -- those stay visible so the rep can keep the conversation going, and
+// the queue's stale-reply nudge can still surface them.
+export const STOP_RESPONSES = ['not_interested', 'cold', 'negative'];
+
+// Any response at all means a human answered, so nothing further should go out
+// on its own: the scheduled follow-up is cleared and any templated sequence is
+// ended. Before this, marking a response only wrote response_type, and the
+// queue (which filters on status) kept serving the contact up -- which is how
+// someone who said "not interested" still received two more emails.
+//
+// The rep can still write to them deliberately; what stops is the automation.
+export async function stopSequenceForResponse(contactId, actorId, responseType) {
   try {
+    const stops = STOP_RESPONSES.includes(responseType);
     const { data: before } = await supabase
       .from('contacts').select('status').eq('id', contactId).maybeSingle();
 
-    await supabase.from('contacts')
-      .update({ status: 'unsubscribed', next_followup: null, updated_at: new Date().toISOString() })
-      .eq('id', contactId);
+    const update = { next_followup: null, updated_at: new Date().toISOString() };
+    if (stops) update.status = 'unsubscribed';
+    await supabase.from('contacts').update(update).eq('id', contactId);
 
     await supabase.from('template_assignments')
       .update({ status: 'completed' })
@@ -58,12 +67,12 @@ export async function stopSequenceForNotInterested(contactId, actorId) {
       contact_id: contactId,
       activity_type: 'status_changed',
       details: {
-        status: 'unsubscribed',
-        reason: 'marked not interested; sequence stopped',
+        status: stops ? 'unsubscribed' : (before?.status || null),
+        reason: 'response recorded (' + responseType + '); automatic follow-ups stopped',
         previous_status: before?.status || null,
       },
     });
   } catch (e) {
-    console.error('stopSequenceForNotInterested failed', e);
+    console.error('stopSequenceForResponse failed', e);
   }
 }
