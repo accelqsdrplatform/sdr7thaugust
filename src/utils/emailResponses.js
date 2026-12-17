@@ -34,3 +34,36 @@ export async function clearEmailResponse(contactId) {
     console.error('clearEmailResponse failed', e);
   }
 }
+
+// A rep marking "Not Interested" means the person said no. Before this,
+// marking it only wrote response_type: contacts stayed at F1-F5 with a live
+// next_followup, so the follow-up queue (which filters on status alone) kept
+// serving them up and more emails went out. Marking it now actually stops the
+// sequence, which is what everyone assumed the button already did.
+export async function stopSequenceForNotInterested(contactId, actorId) {
+  try {
+    const { data: before } = await supabase
+      .from('contacts').select('status').eq('id', contactId).maybeSingle();
+
+    await supabase.from('contacts')
+      .update({ status: 'unsubscribed', next_followup: null, updated_at: new Date().toISOString() })
+      .eq('id', contactId);
+
+    await supabase.from('template_assignments')
+      .update({ status: 'completed' })
+      .eq('contact_id', contactId).eq('status', 'active');
+
+    await supabase.from('activity_log').insert({
+      actor_id: actorId,
+      contact_id: contactId,
+      activity_type: 'status_changed',
+      details: {
+        status: 'unsubscribed',
+        reason: 'marked not interested; sequence stopped',
+        previous_status: before?.status || null,
+      },
+    });
+  } catch (e) {
+    console.error('stopSequenceForNotInterested failed', e);
+  }
+}
