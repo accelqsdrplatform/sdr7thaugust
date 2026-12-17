@@ -219,6 +219,10 @@ export default function FollowUps() {
     cQuery=cQuery
       .or('status.in.(F1,F2,F3,F4,F5),and(status.eq.Fresh,next_followup.not.is.null)')
       .or('bounced.is.null,bounced.eq.false')
+      // Anyone who has said no never enters the queue, whatever their status
+      // says. Written as an or() because response_type is nullable and a plain
+      // neq would also drop every contact who has not responded at all.
+      .or('response_type.is.null,response_type.neq.not_interested')
       .order('last_contacted',{ascending:false,nullsFirst:false})
       .limit(QUEUE_LIMIT);
     let aQuery = supabase.from('accounts').select('id,name,industry,research,testing_tools,enterprise_apps,saas_apps,employee_count,revenue_millions').limit(QUEUE_LIMIT); if (tierAccountIds) aQuery = aQuery.in('id', tierAccountIds.length ? tierAccountIds : ['00000000-0000-0000-0000-000000000000']);
@@ -233,7 +237,7 @@ export default function FollowUps() {
     if (cRes.error||!rows) {
       let fb=supabase.from('contacts').select('*'); if (tierAccountIds) fb = fb.in('account_id', tierAccountIds.length ? tierAccountIds : ['00000000-0000-0000-0000-000000000000']);
       if (!viewAll||!canViewAll) fb=fb.eq('owner_id',user.id);
-      const fbRes=await fb.in('status',ALL_STAGES).or('bounced.is.null,bounced.eq.false').order('last_contacted',{ascending:false,nullsFirst:false}).limit(QUEUE_LIMIT);
+      const fbRes=await fb.in('status',ALL_STAGES).or('bounced.is.null,bounced.eq.false').or('response_type.is.null,response_type.neq.not_interested').order('last_contacted',{ascending:false,nullsFirst:false}).limit(QUEUE_LIMIT);
       rows=(fbRes.data||[]).filter(c=>c.status!=='Fresh'||(c.status==='Fresh'&&c.next_followup));
     }
     setContacts(rows||[]);
