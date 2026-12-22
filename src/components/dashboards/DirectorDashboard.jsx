@@ -16,7 +16,7 @@ import KPI from '../../pages/KPI';
 // The owner leaderboard lives on its own page in the menu.
 export default function DirectorDashboard() {
   const { user, profile } = useAuth();
-  const [stats, setStats] = useState({ accounts: 0, total: 0, contacted: 0, replies: 0, prospects: 0, bounced: 0 });
+  const [stats, setStats] = useState({ accounts: 0, total: 0, allContacts: 0, contacted: 0, replies: 0, prospects: 0 });
   const [activity, setActivity] = useState([]);
   const [teamMembers, setTeamMembers] = useState([]);
   const [tierFilter, setTierFilter] = useState('P1');
@@ -60,6 +60,17 @@ export default function DirectorDashboard() {
         return count || 0;
       }
 
+      // Every other card filters through accounts!inner(tier), which silently
+      // drops any contact with no account_id -- they vanish from the row on
+      // every tier setting, P1+P2 included. Total contacts deliberately skips
+      // that join so the headline number is the real size of the book.
+      async function countAllContacts() {
+        const { count, error } = await scoped(
+          supabase.from('contacts').select('*', { count: 'exact', head: true }));
+        if (error) { console.error('Dashboard total-contact count failed', error); return null; }
+        return count || 0;
+      }
+
       // Accounts in the book, counted in Postgres like every other figure on
       // this row. Honours the same tier filter so the row stays internally
       // consistent when P1/P2 is switched.
@@ -69,9 +80,10 @@ export default function DirectorDashboard() {
         return scoped(q);
       })();
 
-      const [accountsRes, total, contacted, replies, prospects, bounced, yetToContact, { data: allHierarchy }, { data: acts }] = await Promise.all([
+      const [accountsRes, total, allContacts, contacted, replies, prospects, yetToContact, { data: allHierarchy }, { data: acts }] = await Promise.all([
         accountsQuery,
         countContacts(q => q.eq('bounced', false)),
+        countAllContacts(),
         countContacts(q => q.eq('bounced', false).neq('status', 'Fresh')),
         // Replies come from response_type, not status. The old version counted
         // status in ('replied','meeting','won') -- none of which the status
@@ -81,7 +93,6 @@ export default function DirectorDashboard() {
         // There is no meeting anywhere in the data model. 'prospect' is the
         // real qualified-outcome signal reps record, so the card reports that.
         countContacts(q => q.eq('response_type', 'prospect')),
-        countContacts(q => q.eq('bounced', true)),
         // Yet to Contact == Fresh with no follow-up ever scheduled (never
         // enrolled) -- same definition EmailMetricsPanel uses for its
         // pipeline-by-stage card.
@@ -97,7 +108,7 @@ export default function DirectorDashboard() {
       setStats({
         accounts: accountsRes.error ? null : (accountsRes.count || 0),
         total: (total == null || yetToContact == null) ? null : total - yetToContact,
-        contacted, replies, prospects, bounced,
+        allContacts, contacted, replies, prospects,
       });
       setActivity(acts || []);
 
@@ -134,10 +145,10 @@ export default function DirectorDashboard() {
         {[
           { label: 'Accounts', value: stats.accounts, color: '#0891b2' },
           { label: 'In sequence', value: stats.total },
+          { label: 'Total contacts', value: stats.allContacts, color: '#334155' },
           { label: 'Contacted', value: stats.contacted },
           { label: 'Replies', value: stats.replies, color: '#059669' },
           { label: 'Prospects', value: stats.prospects, color: '#7c3aed' },
-          { label: 'Bounced', value: stats.bounced, color: '#dc2626' },
         ].map(m => (
           <div key={m.label} style={{ background: '#fff', border: '0.5px solid #e8e8e4', borderRadius: 10, padding: '12px 14px' }}>
             <div style={{ fontSize: 10, color: '#999', marginBottom: 3 }}>{m.label}</div>
