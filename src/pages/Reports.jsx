@@ -2,6 +2,9 @@ import { useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../context/AuthContext';
 
+const STATUS_ORDER = ['Fresh','F1','F2','F3','F4','F5','cooling_off','won','lost','bounced','unsubscribed'];
+const STATUS_LABELS = { cooling_off: 'Cooling off', unsubscribed: 'Negative' };
+
 export default function Reports() {
   const { user, profile } = useAuth();
   const [contacts, setContacts] = useState([]);
@@ -64,7 +67,10 @@ export default function Reports() {
 
   const active = contacts.filter(c => !c.bounced);
   const byStatus = {};
-  ['fresh','contacted','replied','meeting','won','lost','bounced'].forEach(s => {
+  // The real status values, as the contacts check constraint defines them.
+  // This list used to be lowercase 'fresh','contacted','replied','meeting'...
+  // none of which exist, so every row of this breakdown read 0.
+  STATUS_ORDER.forEach(s => {
     byStatus[s] = contacts.filter(c => c.status === s).length;
   });
   const activityByType = {};
@@ -106,7 +112,7 @@ export default function Reports() {
             <div style={{ marginTop: 16, display: 'flex', gap: 10, flexWrap: 'wrap' }}>
               {Object.entries(byStatus).map(([s, n]) => (
                 <span key={s} style={{ fontSize: 12, color: '#555', background: '#f0f0ee', padding: '3px 10px', borderRadius: 10 }}>
-                  {s}: <strong>{n}</strong>
+                  {STATUS_LABELS[s] || s}: <strong>{n}</strong>
                 </span>
               ))}
             </div>

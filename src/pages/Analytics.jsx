@@ -2,8 +2,12 @@ import { useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../context/AuthContext';
 
-const STAGES = ['fresh','contacted','replied','meeting','won','lost'];
-const COLORS = { fresh:'#3b82f6', contacted:'#10b981', replied:'#f59e0b', meeting:'#8b5cf6', won:'#22c55e', lost:'#94a3b8' };
+// The real status values. This list used to be lowercase 'fresh','contacted',
+// 'replied','meeting' -- none of which the contacts check constraint allows,
+// so every bar on this page read 0.
+const STAGES = ['Fresh','F1','F2','F3','F4','F5','cooling_off','bounced','unsubscribed'];
+const STAGE_LABELS = { cooling_off: 'Cooling off', unsubscribed: 'Negative' };
+const COLORS = { Fresh:'#3b82f6', F1:'#10b981', F2:'#059669', F3:'#f59e0b', F4:'#ef4444', F5:'#dc2626', cooling_off:'#94a3b8', bounced:'#991b1b', unsubscribed:'#92400e' };
 
 export default function Analytics() {
   const { user, profile } = useAuth();
@@ -91,7 +95,7 @@ export default function Analytics() {
               {STAGES.map(s => (
                 <div key={s} style={{ marginBottom: 12 }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 4 }}>
-                    <span style={{ fontSize: 12, color: '#555', textTransform: 'capitalize' }}>{s}</span>
+                    <span style={{ fontSize: 12, color: '#555' }}>{STAGE_LABELS[s] || s}</span>
                     <span style={{ fontSize: 12, fontWeight: 500 }}>{byStage[s]}</span>
                   </div>
                   <div style={{ height: 8, background: '#f0f0ee', borderRadius: 4, overflow: 'hidden' }}>
