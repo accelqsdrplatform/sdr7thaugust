@@ -214,8 +214,15 @@ export default function FollowUps() {
     // prioritize, not page through it), but an explicit cap stops it from ever
     // silently truncating past Supabase's default 1000-row return limit as the
     // org's contact volume grows. 2000 is far beyond any single queue today.
-    const QUEUE_LIMIT = 2000; let tierAccountIds = null; if (tierFilter && tierFilter !== 'ALL') { let tQuery = supabase.from('accounts').select('id').eq('tier', tierFilter); if (!viewAll||!canViewAll) tQuery = tQuery.eq('owner_id', user.id); const { data: tierAccRows } = await tQuery; tierAccountIds = (tierAccRows||[]).map(a=>a.id); }
-    let cQuery = supabase.from('contacts').select('*'); if (tierAccountIds) cQuery = cQuery.in('account_id', tierAccountIds.length ? tierAccountIds : ['00000000-0000-0000-0000-000000000000']);
+    const QUEUE_LIMIT = 2000;
+    // Tier filtering is pushed into Postgres as an inner join on accounts.
+    // It used to fetch every matching account id and pass them to .in(), which
+    // silently blew past the URL length limit once a rep held a few hundred
+    // accounts and emptied the whole queue. Never reintroduce the id list.
+    const tierOn = (tierFilter && tierFilter !== 'ALL') ? tierFilter : null;
+    let cQuery = tierOn
+      ? supabase.from('contacts').select('*, accounts!inner(tier)').eq('accounts.tier', tierOn)
+      : supabase.from('contacts').select('*');
     if (!viewAll||!canViewAll) cQuery=cQuery.eq('owner_id',user.id);
     cQuery=cQuery
       .or('status.in.(F1,F2,F3,F4,F5),and(status.eq.Fresh,next_followup.not.is.null)')
@@ -226,7 +233,7 @@ export default function FollowUps() {
       .or('response_type.is.null,and(response_type.neq.not_interested,response_type.neq.cold,response_type.neq.negative)')
       .order('last_contacted',{ascending:false,nullsFirst:false})
       .limit(QUEUE_LIMIT);
-    let aQuery = supabase.from('accounts').select('id,name,industry,research,testing_tools,enterprise_apps,saas_apps,employee_count,revenue_millions').limit(QUEUE_LIMIT); if (tierAccountIds) aQuery = aQuery.in('id', tierAccountIds.length ? tierAccountIds : ['00000000-0000-0000-0000-000000000000']);
+    let aQuery = supabase.from('accounts').select('id,name,industry,research,testing_tools,enterprise_apps,saas_apps,employee_count,revenue_millions').limit(QUEUE_LIMIT); if (tierOn) aQuery = aQuery.eq('tier', tierOn);
     if (!viewAll||!canViewAll) aQuery=aQuery.eq('owner_id',user.id);
     const [cRes,aRes,lRes]=await Promise.all([
       cQuery, aQuery,
@@ -236,11 +243,16 @@ export default function FollowUps() {
     ]);
     let rows=cRes.data;
     if (cRes.error||!rows) {
-      let fb=supabase.from('contacts').select('*'); if (tierAccountIds) fb = fb.in('account_id', tierAccountIds.length ? tierAccountIds : ['00000000-0000-0000-0000-000000000000']);
+      let fb = tierOn
+        ? supabase.from('contacts').select('*, accounts!inner(tier)').eq('accounts.tier', tierOn)
+        : supabase.from('contacts').select('*');
       if (!viewAll||!canViewAll) fb=fb.eq('owner_id',user.id);
       const fbRes=await fb.in('status',ALL_STAGES).or('bounced.is.null,bounced.eq.false').or('response_type.is.null,and(response_type.neq.not_interested,response_type.neq.cold,response_type.neq.negative)').order('last_contacted',{ascending:false,nullsFirst:false}).limit(QUEUE_LIMIT);
       rows=(fbRes.data||[]).filter(c=>c.status!=='Fresh'||(c.status==='Fresh'&&c.next_followup));
     }
+    // The inner join adds an `accounts` key to every row. Drop it so the rest
+    // of the page sees contact rows shaped exactly as they are without a filter.
+    if (tierOn) rows = (rows||[]).map(({ accounts, ...c }) => c);
     setContacts(rows||[]);
     loadCapWarnings(rows||[]);
     const accMap={};
