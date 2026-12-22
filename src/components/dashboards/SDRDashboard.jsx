@@ -93,7 +93,7 @@ export default function SDRDashboard() {
 
       {/* KPI, driven by the same date filter */}
       <div style={{ marginBottom: 16 }}>
-        <KPI externalRange={kpiRange} externalView="my" />
+        <KPI externalRange={kpiRange} externalView="my" externalOwnerId="" />
       </div>
 
       <EmailMetricsPanel {...panelProps} section="pipeline" />
