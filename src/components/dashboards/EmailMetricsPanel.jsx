@@ -268,7 +268,9 @@ export default function EmailMetricsPanel({ ownIds, teamMembers, showToggle, def
   const [dailyEmails, setDailyEmails] = useState([]);
   const [dailyStageCols, setDailyStageCols] = useState([]);
   const navigate = useNavigate();
-  const [drillDown, setDrillDown] = useState(null); // { title, contacts, total, loading }
+  const [drillDown, setDrillDown] = useState(null);
+  // Account coverage funnel. Current state of the book, not range-filtered.
+  const [coverage, setCoverage] = useState(null); // { title, contacts, total, loading }
 
   const scopeIds = (showToggle && viewMode === 'team')
     ? (selectedMemberId ? [selectedMemberId] : (teamIds && teamIds.length ? teamIds : ownIds))
@@ -329,6 +331,12 @@ export default function EmailMetricsPanel({ ownIds, teamMembers, showToggle, def
     const { breakdown, dailyRows, touched, emailsSent, responses, freshYetToContact, accountsAdded } = data;
 
     setStats({ emailsSent, responses, contactsTouched: touched.contacts, accountsTouched: touched.accounts, accountsAdded });
+
+    // How much of the book has anyone in it, has been written to, has replied.
+    // Counted in Postgres, and deliberately not filtered by the date range:
+    // it answers "where does the book stand", not "what happened this week".
+    supabase.rpc('account_coverage_counts', { p_ids: ids }).single()
+      .then(({ data }) => setCoverage(data || null));
 
     const pc = {};
     STAGE_ORDER.forEach(s => { pc[s] = (breakdown?.stage_counts || {})[s] || 0; });
@@ -452,6 +460,40 @@ export default function EmailMetricsPanel({ ownIds, teamMembers, showToggle, def
       <StatCard label="Accounts added" value={stats.accountsAdded} color="#0891b2" />
     </div>
   );
+
+  const coverageJSX = !coverage ? (
+    <div style={{ color: '#aaa', fontSize: 13, padding: '10px 0' }}>Loading…</div>
+  ) : (() => {
+    const inBook = coverage.in_book || 0;
+    const pct = n => inBook ? Math.round((n / inBook) * 100) : 0;
+    const steps = [
+      { label: 'Accounts in book', value: inBook,                    color: '#2563eb', sub: null },
+      { label: 'With contacts',    value: coverage.with_contacts||0, color: '#7c3aed', sub: pct(coverage.with_contacts||0) + '% of book' },
+      { label: 'Ever emailed',     value: coverage.ever_emailed||0,  color: '#d97706', sub: pct(coverage.ever_emailed||0) + '% of book' },
+      { label: 'Replied',          value: coverage.replied||0,       color: '#059669', sub: pct(coverage.replied||0) + '% of book' },
+    ];
+    const empty = inBook - (coverage.with_contacts || 0);
+    const silent = (coverage.with_contacts || 0) - (coverage.ever_emailed || 0);
+    return (
+      <>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4,1fr)', gap: 12 }}>
+          {steps.map(st => <StatCard key={st.label} label={st.label} value={st.value} sub={st.sub} color={st.color} />)}
+        </div>
+        {inBook > 0 && (
+          <div style={{ display: 'flex', height: 6, borderRadius: 4, overflow: 'hidden', marginTop: 12, background: '#f1f5f9' }}>
+            <div style={{ width: pct(coverage.ever_emailed||0) + '%', background: '#d97706' }} />
+            <div style={{ width: pct(silent) + '%', background: '#c4b5fd' }} />
+            <div style={{ width: pct(empty) + '%', background: '#e5e7eb' }} />
+          </div>
+        )}
+        <div style={{ fontSize: 11.5, color: '#9ca3af', marginTop: 8, lineHeight: 1.55 }}>
+          {empty > 0 && <><strong style={{ color: '#6b7280' }}>{empty}</strong> {empty === 1 ? 'account has' : 'accounts have'} no contacts yet. </>}
+          {silent > 0 && <><strong style={{ color: '#6b7280' }}>{silent}</strong> {silent === 1 ? 'has' : 'have'} contacts but {silent === 1 ? 'has' : 'have'} never been emailed. </>}
+          Current state of the book &mdash; the date range above does not change these.
+        </div>
+      </>
+    );
+  })();
 
   const pipelineJSX = (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
@@ -619,6 +661,13 @@ export default function EmailMetricsPanel({ ownIds, teamMembers, showToggle, def
       <div style={CARD}>
         <div style={{ fontSize: 13, fontWeight: 600, color: '#111', marginBottom: 14 }}>Email activity</div>
         {statsJSX}
+      </div>
+    );
+  } else if (section === 'accounts') {
+    body = (
+      <div style={CARD}>
+        <div style={{ fontSize: 13, fontWeight: 600, color: '#111', marginBottom: 14 }}>Account coverage</div>
+        {coverageJSX}
       </div>
     );
   } else if (section === 'pipeline') {

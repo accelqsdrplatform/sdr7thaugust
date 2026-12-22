@@ -119,6 +119,7 @@ export default function DirectorDashboard() {
         <KPI externalRange={kpiRange} externalView={filter.viewMode} onViewChange={filter.setViewMode} />
       </div>
 
+      <EmailMetricsPanel {...panelProps} section="accounts" />
       <EmailMetricsPanel {...panelProps} section="pipeline" />
       <EmailMetricsPanel {...panelProps} section="responses" />
       <EmailMetricsPanel {...panelProps} section="daily" />

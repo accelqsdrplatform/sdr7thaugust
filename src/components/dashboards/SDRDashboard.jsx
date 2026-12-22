@@ -91,6 +91,7 @@ export default function SDRDashboard() {
         <KPI externalRange={kpiRange} externalView="my" />
       </div>
 
+      <EmailMetricsPanel {...panelProps} section="accounts" />
       <EmailMetricsPanel {...panelProps} section="pipeline" />
       <EmailMetricsPanel {...panelProps} section="responses" />
       <EmailMetricsPanel {...panelProps} section="daily" />

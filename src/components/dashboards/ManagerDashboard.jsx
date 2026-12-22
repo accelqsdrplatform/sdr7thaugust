@@ -128,6 +128,7 @@ export default function ManagerDashboard() {
       )}
 
       <EmailMetricsPanel {...panelProps} section="stats" />
+      <EmailMetricsPanel {...panelProps} section="accounts" />
       <EmailMetricsPanel {...panelProps} section="pipeline" />
       <EmailMetricsPanel {...panelProps} section="responses" />
       <EmailMetricsPanel {...panelProps} section="daily" />
