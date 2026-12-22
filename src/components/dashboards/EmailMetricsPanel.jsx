@@ -157,7 +157,7 @@ async function fetchAllRows(build) {
 
 // Everything the panel shows for one scope + range, fetched once.
 async function fetchPanelData(ids, startIso, endIso) {
-  const [emailsSentRes, responsesRes, touchedRes, breakdownRes, freshRes, dailyRows] = await Promise.all([
+  const [emailsSentRes, responsesRes, touchedRes, breakdownRes, freshRes, dailyRows, accountsAddedRes] = await Promise.all([
     supabase.from('emails').select('id', { count: 'exact', head: true }).in('owner_id', ids).gte('sent_at', startIso).lte('sent_at', endIso),
     supabase.from('email_responses').select('id', { count: 'exact', head: true }).in('owner_id', ids).in('response_type', RESPONSE_ORDER).gte('responded_at', startIso).lte('responded_at', endIso),
     // Distinct contacts and accounts touched, counted inside Postgres.
@@ -167,6 +167,10 @@ async function fetchPanelData(ids, startIso, endIso) {
     // Fresh splits into "Yet to Contact" (never enrolled) vs "Fresh" (in the queue).
     supabase.from('contacts').select('id', { count: 'exact', head: true }).in('owner_id', ids).eq('status', 'Fresh').is('next_followup', null),
     fetchAllRows(() => supabase.from('emails').select('sent_at, stage').in('owner_id', ids).gte('sent_at', startIso).lte('sent_at', endIso).order('id')),
+    // Accounts created in this range by this scope. Counted on created_at, so
+    // it answers "how many did we add", which is a different question from
+    // "accounts touched" (accounts we emailed) sitting next to it.
+    supabase.from('accounts').select('id', { count: 'exact', head: true }).in('owner_id', ids).gte('created_at', startIso).lte('created_at', endIso),
   ]);
   return {
     emailsSent: emailsSentRes.count || 0,
@@ -174,6 +178,7 @@ async function fetchPanelData(ids, startIso, endIso) {
     touched: { contacts: touchedRes.data?.contacts || 0, accounts: touchedRes.data?.accounts || 0 },
     breakdown: breakdownRes.data,
     freshYetToContact: freshRes.count || 0,
+    accountsAdded: accountsAddedRes.count || 0,
     dailyRows,
   };
 }
@@ -321,9 +326,9 @@ export default function EmailMetricsPanel({ ownIds, teamMembers, showToggle, def
 
     // Shared by every section on the page: one fetch per scope + range.
     const data = await sharedFetch(JSON.stringify([ids, startIso, endIso]), () => fetchPanelData(ids, startIso, endIso));
-    const { breakdown, dailyRows, touched, emailsSent, responses, freshYetToContact } = data;
+    const { breakdown, dailyRows, touched, emailsSent, responses, freshYetToContact, accountsAdded } = data;
 
-    setStats({ emailsSent, responses, contactsTouched: touched.contacts, accountsTouched: touched.accounts });
+    setStats({ emailsSent, responses, contactsTouched: touched.contacts, accountsTouched: touched.accounts, accountsAdded });
 
     const pc = {};
     STAGE_ORDER.forEach(s => { pc[s] = (breakdown?.stage_counts || {})[s] || 0; });
@@ -438,12 +443,13 @@ export default function EmailMetricsPanel({ ownIds, teamMembers, showToggle, def
   const statsJSX = loading || !stats ? (
     <div style={{ color: '#aaa', fontSize: 13, padding: '10px 0' }}>Loading…</div>
   ) : (
-    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4,1fr)', gap: 12 }}>
+    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5,1fr)', gap: 12 }}>
       <StatCard label="Emails sent" value={stats.emailsSent} color="#2563eb" />
       <StatCard label="Responses received" value={stats.responses}
         sub={stats.emailsSent ? `${Math.round((stats.responses / stats.emailsSent) * 1000) / 10}% reply rate` : null} color="#059669" />
       <StatCard label="Contacts touched" value={stats.contactsTouched} color="#7c3aed" />
       <StatCard label="Accounts touched" value={stats.accountsTouched} color="#d97706" />
+      <StatCard label="Accounts added" value={stats.accountsAdded} color="#0891b2" />
     </div>
   );
 
