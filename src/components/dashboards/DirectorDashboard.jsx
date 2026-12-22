@@ -16,7 +16,7 @@ import KPI from '../../pages/KPI';
 // The owner leaderboard lives on its own page in the menu.
 export default function DirectorDashboard() {
   const { user, profile } = useAuth();
-  const [stats, setStats] = useState({ accounts: 0, total: 0, contacted: 0, replies: 0, meetings: 0, bounced: 0 });
+  const [stats, setStats] = useState({ accounts: 0, total: 0, contacted: 0, replies: 0, prospects: 0, bounced: 0 });
   const [activity, setActivity] = useState([]);
   const [teamMembers, setTeamMembers] = useState([]);
   const [tierFilter, setTierFilter] = useState('P1');
@@ -38,6 +38,13 @@ export default function DirectorDashboard() {
       // .in() built a query string tens of kilobytes long, the request failed,
       // and because the error was swallowed every card on this row read 0.
       const tierOn = (tierFilter && tierFilter !== 'ALL') ? tierFilter : null;
+      // Who the row is about. 'my' = the admin's own book; 'team' with a person
+      // picked = that person; 'team' with nobody picked = the whole org, which
+      // is the admin default. The date range deliberately does NOT apply here:
+      // every figure on this row is a current-state count ("where does the book
+      // stand"), not an event count, so a 7-day window would be meaningless.
+      const ownerOn = viewMode === 'my' ? user.id : (selectedMemberId || null);
+      const scoped = q => (ownerOn ? q.eq('owner_id', ownerOn) : q);
       // Org-wide counts use Postgres head-counts instead of pulling every
       // contact row into the browser -- at 10 lakh+ contacts, downloading
       // and filtering the whole table client-side would be slow and
@@ -46,7 +53,7 @@ export default function DirectorDashboard() {
         let base = tierOn
           ? supabase.from('contacts').select('*, accounts!inner(tier)', { count: 'exact', head: true }).eq('accounts.tier', tierOn)
           : supabase.from('contacts').select('*', { count: 'exact', head: true });
-        const { count, error } = await build(base);
+        const { count, error } = await build(scoped(base));
         // null, not 0: a failed count must read as "unknown" on screen rather
         // than quietly looking like a real zero.
         if (error) { console.error('Dashboard contact count failed', error); return null; }
@@ -59,15 +66,21 @@ export default function DirectorDashboard() {
       const accountsQuery = (() => {
         let q = supabase.from('accounts').select('*', { count: 'exact', head: true });
         if (tierOn) q = q.eq('tier', tierOn);
-        return q;
+        return scoped(q);
       })();
 
-      const [accountsRes, total, contacted, replies, meetings, bounced, yetToContact, { data: allHierarchy }, { data: acts }] = await Promise.all([
+      const [accountsRes, total, contacted, replies, prospects, bounced, yetToContact, { data: allHierarchy }, { data: acts }] = await Promise.all([
         accountsQuery,
         countContacts(q => q.eq('bounced', false)),
         countContacts(q => q.eq('bounced', false).neq('status', 'Fresh')),
-        countContacts(q => q.in('status', ['replied', 'meeting', 'won'])),
-        countContacts(q => q.eq('status', 'meeting')),
+        // Replies come from response_type, not status. The old version counted
+        // status in ('replied','meeting','won') -- none of which the status
+        // check constraint even allows except 'won', and nothing ever sets it,
+        // so both cards were hard-wired to 0 and the reply rate with them.
+        countContacts(q => q.not('response_type', 'is', null)),
+        // There is no meeting anywhere in the data model. 'prospect' is the
+        // real qualified-outcome signal reps record, so the card reports that.
+        countContacts(q => q.eq('response_type', 'prospect')),
         countContacts(q => q.eq('bounced', true)),
         // Yet to Contact == Fresh with no follow-up ever scheduled (never
         // enrolled) -- same definition EmailMetricsPanel uses for its
@@ -84,7 +97,7 @@ export default function DirectorDashboard() {
       setStats({
         accounts: accountsRes.error ? null : (accountsRes.count || 0),
         total: (total == null || yetToContact == null) ? null : total - yetToContact,
-        contacted, replies, meetings, bounced,
+        contacted, replies, prospects, bounced,
       });
       setActivity(acts || []);
 
@@ -94,7 +107,7 @@ export default function DirectorDashboard() {
       setTeamMembers(everyone.map(s => ({ id: s.user_id, name: s.full_name })));
     }
     load();
-  }, [tierFilter]);
+  }, [tierFilter, viewMode, selectedMemberId]);
 
   const replyRate = stats.total ? Math.round((stats.replies / stats.total) * 100) : 0;
   const kpiRange = useMemo(() => computeRange(range, customFrom, customTo), [range, customFrom, customTo]);
@@ -114,13 +127,16 @@ export default function DirectorDashboard() {
         } />
 
       {/* Headline counts */}
+      <div style={{ fontSize: 11, color: '#9ca3af', margin: '0 0 7px' }}>
+        Current state of the book &mdash; follows the tier and person filters, not the date range.
+      </div>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(6,1fr)', gap: 10, marginBottom: 20 }}>
         {[
-          { label: 'Accounts added', value: stats.accounts, color: '#0891b2' },
+          { label: 'Accounts', value: stats.accounts, color: '#0891b2' },
           { label: 'In sequence', value: stats.total },
           { label: 'Contacted', value: stats.contacted },
           { label: 'Replies', value: stats.replies, color: '#059669' },
-          { label: 'Meetings', value: stats.meetings, color: '#7c3aed' },
+          { label: 'Prospects', value: stats.prospects, color: '#7c3aed' },
           { label: 'Bounced', value: stats.bounced, color: '#dc2626' },
         ].map(m => (
           <div key={m.label} style={{ background: '#fff', border: '0.5px solid #e8e8e4', borderRadius: 10, padding: '12px 14px' }}>
