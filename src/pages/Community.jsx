@@ -3,6 +3,7 @@ import { useLocation } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../context/AuthContext';
 import { toast } from 'sonner';
+import PlaybooksPanel from '../components/PlaybooksPanel';
 
 // Outreach Community: Ideas in, Roadmap out, Shipped announced, Best Practices alongside.
 // An idea is raised from the page where the friction happened, so the route is
@@ -41,6 +42,7 @@ const TABS = [
   { key: 'roadmap',   label: 'Roadmap' },
   { key: 'shipped',   label: 'Shipped' },
   { key: 'practices', label: 'Best Practices' },
+  { key: 'playbooks', label: 'Playbooks' },
 ];
 
 const FREQUENCY = [
@@ -89,6 +91,9 @@ export default function Loop() {
   const [health, setHealth] = useState(null);
   const [loading, setLoading] = useState(true);
   const [composing, setComposing] = useState(false);
+  // Surfaced as a badge on the tab so a submission cannot sit unreviewed
+  // because nobody thought to look. Admin-only; it reads 0 for everyone else.
+  const [pendingPlaybooks, setPendingPlaybooks] = useState(0);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -177,10 +182,18 @@ export default function Loop() {
             <button key={t.key} onClick={() => setTab(t.key)}
               style={{ padding: '5px 12px', borderRadius: 6, border: 'none', fontSize: 12, fontWeight: 500, cursor: 'pointer',
                        background: tab === t.key ? '#fff' : 'transparent', color: tab === t.key ? '#111' : '#888',
-                       boxShadow: tab === t.key ? '0 1px 2px rgba(0,0,0,0.08)' : 'none' }}>{t.label}</button>
+                       boxShadow: tab === t.key ? '0 1px 2px rgba(0,0,0,0.08)' : 'none' }}>
+              {t.label}
+              {t.key === 'playbooks' && pendingPlaybooks > 0 && (
+                <span style={{ marginLeft: 6, fontSize: 10, fontWeight: 600, color: '#fff',
+                               background: '#d97706', borderRadius: 9, padding: '1px 6px' }}>
+                  {pendingPlaybooks}
+                </span>
+              )}
+            </button>
           ))}
         </div>
-        {(tab === 'ideas' || tab === 'practices' || (tab === 'shipped' && isAdmin)) && (
+        {tab !== 'playbooks' && (tab === 'ideas' || tab === 'practices' || (tab === 'shipped' && isAdmin)) && (
           <button onClick={() => setComposing(true)} style={{ ...btnPrimary, marginLeft: 'auto' }}>
             {tab === 'practices' ? 'Share what worked' : tab === 'shipped' ? 'Post an update' : 'Raise an idea'}
           </button>
@@ -194,7 +207,9 @@ export default function Loop() {
                  onDone={() => { setComposing(false); load(); }} />
       )}
 
-      {loading ? (
+      {tab === 'playbooks' ? (
+        <PlaybooksPanel onPendingCount={setPendingPlaybooks} />
+      ) : loading ? (
         <div style={{ padding: '24px 4px', color: '#aaa', fontSize: 13 }}>Loading...</div>
       ) : list.length === 0 ? (
         <div style={{ ...card, textAlign: 'center', color: '#9ca3af', fontSize: 13, padding: '28px 16px' }}>
@@ -212,10 +227,12 @@ export default function Loop() {
         </div>
       )}
 
+      {tab !== 'playbooks' && (
       <p style={{ fontSize: 11, color: '#bbb', marginTop: 14 }}>
         Votes tell us how many people hit a problem and how often - they inform what gets built, they do not decide it.
         Every idea that is declined says why.
       </p>
+      )}
     </div>
   );
 }
