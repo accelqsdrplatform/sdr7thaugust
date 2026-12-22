@@ -33,13 +33,23 @@ export default function DirectorDashboard() {
 
   useEffect(() => {
     async function load() {
-      let tierAccountIds = null; if (tierFilter && tierFilter !== 'ALL') { const { data: tierAccRows } = await supabase.from('accounts').select('id').eq('tier', tierFilter); tierAccountIds = (tierAccRows||[]).map(a=>a.id); }
+      // Filter by tier through the account relationship, never by listing
+      // account ids. There are ~1,800 P1 accounts: putting them all in an
+      // .in() built a query string tens of kilobytes long, the request failed,
+      // and because the error was swallowed every card on this row read 0.
+      const tierOn = (tierFilter && tierFilter !== 'ALL') ? tierFilter : null;
       // Org-wide counts use Postgres head-counts instead of pulling every
       // contact row into the browser -- at 10 lakh+ contacts, downloading
       // and filtering the whole table client-side would be slow and
       // memory-heavy on every dashboard load.
       async function countContacts(build) {
-        let bq = build(supabase.from('contacts').select('*', { count: 'exact', head: true })); if (tierAccountIds) bq = bq.in('account_id', tierAccountIds.length ? tierAccountIds : ['00000000-0000-0000-0000-000000000000']); const { count } = await bq;
+        let base = tierOn
+          ? supabase.from('contacts').select('*, accounts!inner(tier)', { count: 'exact', head: true }).eq('accounts.tier', tierOn)
+          : supabase.from('contacts').select('*', { count: 'exact', head: true });
+        const { count, error } = await build(base);
+        // null, not 0: a failed count must read as "unknown" on screen rather
+        // than quietly looking like a real zero.
+        if (error) { console.error('Dashboard contact count failed', error); return null; }
         return count || 0;
       }
 
@@ -48,7 +58,7 @@ export default function DirectorDashboard() {
       // consistent when P1/P2 is switched.
       const accountsQuery = (() => {
         let q = supabase.from('accounts').select('*', { count: 'exact', head: true });
-        if (tierAccountIds) q = q.in('id', tierAccountIds.length ? tierAccountIds : ['00000000-0000-0000-0000-000000000000']);
+        if (tierOn) q = q.eq('tier', tierOn);
         return q;
       })();
 
@@ -70,7 +80,12 @@ export default function DirectorDashboard() {
           .limit(20),
       ]);
 
-      setStats({ accounts: accountsRes.count || 0, total: total - yetToContact, contacted, replies, meetings, bounced });
+      if (accountsRes.error) console.error('Dashboard account count failed', accountsRes.error);
+      setStats({
+        accounts: accountsRes.error ? null : (accountsRes.count || 0),
+        total: (total == null || yetToContact == null) ? null : total - yetToContact,
+        contacted, replies, meetings, bounced,
+      });
       setActivity(acts || []);
 
       // Team view picker (Email activity panel): everyone, not just owners --
@@ -110,7 +125,7 @@ export default function DirectorDashboard() {
         ].map(m => (
           <div key={m.label} style={{ background: '#fff', border: '0.5px solid #e8e8e4', borderRadius: 10, padding: '12px 14px' }}>
             <div style={{ fontSize: 10, color: '#999', marginBottom: 3 }}>{m.label}</div>
-            <div style={{ fontSize: 20, fontWeight: 600, color: m.color || '#111' }}>{m.value}</div>
+            <div style={{ fontSize: 20, fontWeight: 600, color: m.value == null ? '#ccc' : (m.color || '#111') }}>{m.value == null ? '\u2014' : m.value}</div>
           </div>
         ))}
       </div>
