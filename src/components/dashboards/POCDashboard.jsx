@@ -4,11 +4,19 @@ import { useAuth } from '../../context/AuthContext';
 import { useNavigate } from 'react-router-dom';
 import EmailMetricsPanel from './EmailMetricsPanel';
 
+// Replies and prospects come from response_type. They used to be read off
+// status in ('replied','meeting','won') -- statuses the contacts check
+// constraint does not even permit except 'won', which nothing ever sets, so
+// every reply figure on this page was hard-wired to 0. There is no meeting
+// anywhere in the data model either; 'prospect' is the real qualified signal.
+const hasReply   = x => !!x.response_type;
+const isProspect = x => x.response_type === 'prospect';
+
 export default function POCDashboard() {
   const navigate = useNavigate();
   const { user, profile } = useAuth();
   const [team, setTeam] = useState([]);
-  const [teamStats, setTeamStats] = useState({ contacts: 0, emails: 0, replies: 0, meetings: 0, bounced: 0 });
+  const [teamStats, setTeamStats] = useState({ contacts: 0, emails: 0, replies: 0, prospects: 0, bounced: 0 });
   const [activity, setActivity] = useState([]);
   const [teamIds, setTeamIds] = useState([]); const [tierFilter, setTierFilter] = useState('P1');
 
@@ -30,9 +38,9 @@ export default function POCDashboard() {
       const c = allContacts;
       setTeamStats({
         contacts: c.filter(x => !x.bounced).length,
-        emails: c.filter(x => x.status !== 'fresh').length,
-        replies: c.filter(x => ['replied','meeting','won'].includes(x.status)).length,
-        meetings: c.filter(x => x.status === 'meeting').length,
+        emails: c.filter(x => x.status !== 'Fresh').length,
+        replies: c.filter(hasReply).length,
+        prospects: c.filter(isProspect).length,
         bounced: c.filter(x => x.bounced).length,
       });
 
@@ -41,9 +49,9 @@ export default function POCDashboard() {
         return {
           ...h,
           contacts: mc.filter(x => !x.bounced).length,
-          replies: mc.filter(x => ['replied','meeting','won'].includes(x.status)).length,
+          replies: mc.filter(hasReply).length,
           bounced: mc.filter(x => x.bounced).length,
-          rate: mc.length ? Math.round((mc.filter(x => ['replied','meeting','won'].includes(x.status)).length / Math.max(mc.filter(x => !x.bounced).length, 1)) * 100) : 0,
+          rate: mc.length ? Math.round((mc.filter(hasReply).length / Math.max(mc.filter(x => !x.bounced).length, 1)) * 100) : 0,
         };
       });
       setTeam(members);
@@ -66,7 +74,7 @@ export default function POCDashboard() {
         {[
           { label: 'In sequence', value: teamStats.contacts },
           { label: 'Replies', value: teamStats.replies, color: '#059669' },
-          { label: 'Meetings booked', value: teamStats.meetings, color: '#7c3aed' },
+          { label: 'Prospects', value: teamStats.prospects, color: '#7c3aed' },
           { label: 'Bounced (excluded)', value: teamStats.bounced, color: '#dc2626' },
         ].map(m => (
           <div key={m.label} style={{ background: '#fff', border: '0.5px solid #e8e8e4', borderRadius: 10, padding: '14px 16px' }}>

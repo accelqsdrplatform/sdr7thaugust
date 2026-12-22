@@ -11,10 +11,18 @@ import EmailMetricsPanel from './EmailMetricsPanel';
 //   4. Email activity stats, pipeline by stage, responses by type, emails by day
 //   5. Teams under me
 //   6. All team activity
+// Replies and prospects come from response_type. They used to be read off
+// status in ('replied','meeting','won') -- statuses the contacts check
+// constraint does not even permit except 'won', which nothing ever sets, so
+// every reply figure on this page was hard-wired to 0. There is no meeting
+// anywhere in the data model either; 'prospect' is the real qualified signal.
+const hasReply   = x => !!x.response_type;
+const isProspect = x => x.response_type === 'prospect';
+
 export default function ManagerDashboard() {
   const navigate = useNavigate();
   const { user, profile } = useAuth();
-  const [stats, setStats] = useState({ contacts: 0, replies: 0, meetings: 0, bounced: 0 });
+  const [stats, setStats] = useState({ contacts: 0, replies: 0, prospects: 0, bounced: 0 });
   const [teams, setTeams] = useState([]);
   const [activity, setActivity] = useState([]);
   const [topPerformer, setTopPerformer] = useState(null);
@@ -57,8 +65,8 @@ export default function ManagerDashboard() {
       setTeamMembers((hierarchy || []).map(h => ({ id: h.user_id, name: h.full_name })));
       setStats({
         contacts: c.filter(x => !x.bounced).length,
-        replies: c.filter(x => ['replied','meeting','won'].includes(x.status)).length,
-        meetings: c.filter(x => x.status === 'meeting').length,
+        replies: c.filter(hasReply).length,
+        prospects: c.filter(isProspect).length,
         bounced: c.filter(x => x.bounced).length,
       });
       setActivity(acts || []);
@@ -71,14 +79,14 @@ export default function ManagerDashboard() {
         const pocSdrs = sdrs.filter(s => s.reports_to === poc.user_id);
         const allIds = [poc.user_id, ...pocSdrs.map(s => s.user_id)];
         const tc = c.filter(x => allIds.includes(x.owner_id));
-        const replyCount = tc.filter(x => ['replied','meeting','won'].includes(x.status)).length;
+        const replyCount = tc.filter(hasReply).length;
         const activeCount = tc.filter(x => !x.bounced).length;
         return {
           ...poc,
           sdrs: pocSdrs.length,
           contacts: activeCount,
           replies: replyCount,
-          meetings: tc.filter(x => x.status === 'meeting').length,
+          prospects: tc.filter(isProspect).length,
           bounced: tc.filter(x => x.bounced).length,
           rate: activeCount ? Math.round((replyCount / activeCount) * 100) : 0,
         };
@@ -88,7 +96,7 @@ export default function ManagerDashboard() {
       // Best performer among SDRs
       const sdrStats = sdrs.map(s => {
         const sc = c.filter(x => x.owner_id === s.user_id);
-        return { name: s.full_name, replies: sc.filter(x => ['replied','meeting','won'].includes(x.status)).length };
+        return { name: s.full_name, replies: sc.filter(hasReply).length };
       }).sort((a, b) => b.replies - a.replies);
       setTopPerformer(sdrStats[0] || null);
     }
@@ -115,7 +123,7 @@ export default function ManagerDashboard() {
         {[
           { label: 'In sequence', value: stats.contacts },
           { label: 'Total replies', value: stats.replies, color: '#059669' },
-          { label: 'Meetings booked', value: stats.meetings, color: '#7c3aed' },
+          { label: 'Prospects', value: stats.prospects, color: '#7c3aed' },
           { label: 'Bounced (excluded)', value: stats.bounced, color: '#dc2626' },
         ].map(m => (
           <div key={m.label} style={{ background: '#fff', border: '0.5px solid #e8e8e4', borderRadius: 10, padding: '14px 16px' }}>
@@ -142,7 +150,7 @@ export default function ManagerDashboard() {
         <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
           <thead>
             <tr style={{ borderBottom: '0.5px solid #f0f0ee' }}>
-              {['Sub-Admin', 'Owners', 'In sequence', 'Replies', 'Meetings', 'Bounced', 'Reply rate'].map(h => (
+              {['Sub-Admin', 'Owners', 'In sequence', 'Replies', 'Prospects', 'Bounced', 'Reply rate'].map(h => (
                 <th key={h} style={{ padding: '9px 14px', textAlign: 'left', fontSize: 11, color: '#999', fontWeight: 500 }}>{h}</th>
               ))}
             </tr>
@@ -163,7 +171,7 @@ export default function ManagerDashboard() {
                 <td style={{ padding: '10px 14px', color: '#888' }}>{t.sdrs}</td>
                 <td style={{ padding: '10px 14px' }}>{t.contacts}</td>
                 <td style={{ padding: '10px 14px', color: '#059669', fontWeight: 500 }}>{t.replies}</td>
-                <td style={{ padding: '10px 14px', color: '#7c3aed' }}>{t.meetings}</td>
+                <td style={{ padding: '10px 14px', color: '#7c3aed' }}>{t.prospects}</td>
                 <td style={{ padding: '10px 14px', color: '#dc2626' }}>{t.bounced}</td>
                 <td style={{ padding: '10px 14px' }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
