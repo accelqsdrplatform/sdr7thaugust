@@ -60,17 +60,6 @@ export default function DirectorDashboard() {
         return count || 0;
       }
 
-      // Every other card filters through accounts!inner(tier), which silently
-      // drops any contact with no account_id -- they vanish from the row on
-      // every tier setting, P1+P2 included. Total contacts deliberately skips
-      // that join so the headline number is the real size of the book.
-      async function countAllContacts() {
-        const { count, error } = await scoped(
-          supabase.from('contacts').select('*', { count: 'exact', head: true }));
-        if (error) { console.error('Dashboard total-contact count failed', error); return null; }
-        return count || 0;
-      }
-
       // Accounts in the book, counted in Postgres like every other figure on
       // this row. Honours the same tier filter so the row stays internally
       // consistent when P1/P2 is switched.
@@ -83,7 +72,12 @@ export default function DirectorDashboard() {
       const [accountsRes, total, allContacts, contacted, replies, prospects, yetToContact, { data: allHierarchy }, { data: acts }] = await Promise.all([
         accountsQuery,
         countContacts(q => q.eq('bounced', false)),
-        countAllContacts(),
+        // Total contacts: every contact sitting on an account in scope. Goes
+        // through the same tier join as the rest of the row, so a contact with
+        // no account_id is not counted here either -- the row stays internally
+        // consistent, and un-accounted contacts stay a data problem to fix at
+        // the source rather than something this card papers over.
+        countContacts(q => q),
         countContacts(q => q.eq('bounced', false).neq('status', 'Fresh')),
         // Replies come from response_type, not status. The old version counted
         // status in ('replied','meeting','won') -- none of which the status
