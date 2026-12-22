@@ -117,7 +117,7 @@ export default function DirectorDashboard() {
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(6,1fr)', gap: 10, marginBottom: 20 }}>
         {[
           { label: 'Accounts added', value: stats.accounts, color: '#0891b2' },
-          { label: 'Active contacts', value: stats.total },
+          { label: 'In sequence', value: stats.total },
           { label: 'Contacted', value: stats.contacted },
           { label: 'Replies', value: stats.replies, color: '#059669' },
           { label: 'Meetings', value: stats.meetings, color: '#7c3aed' },
@@ -143,7 +143,6 @@ export default function DirectorDashboard() {
         <KPI externalRange={kpiRange} externalView={filter.viewMode} onViewChange={filter.setViewMode} />
       </div>
 
-      <EmailMetricsPanel {...panelProps} section="accounts" />
       <EmailMetricsPanel {...panelProps} section="pipeline" />
       <EmailMetricsPanel {...panelProps} section="responses" />
       <EmailMetricsPanel {...panelProps} section="daily" />

@@ -113,7 +113,7 @@ export default function ManagerDashboard() {
       {/* Headline counts */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4,1fr)', gap: 12, marginBottom: 20 }}>
         {[
-          { label: 'Active contacts', value: stats.contacts },
+          { label: 'In sequence', value: stats.contacts },
           { label: 'Total replies', value: stats.replies, color: '#059669' },
           { label: 'Meetings booked', value: stats.meetings, color: '#7c3aed' },
           { label: 'Bounced (excluded)', value: stats.bounced, color: '#dc2626' },
@@ -132,7 +132,6 @@ export default function ManagerDashboard() {
       )}
 
       <EmailMetricsPanel {...panelProps} section="stats" />
-      <EmailMetricsPanel {...panelProps} section="accounts" />
       <EmailMetricsPanel {...panelProps} section="pipeline" />
       <EmailMetricsPanel {...panelProps} section="responses" />
       <EmailMetricsPanel {...panelProps} section="daily" />
@@ -143,7 +142,7 @@ export default function ManagerDashboard() {
         <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
           <thead>
             <tr style={{ borderBottom: '0.5px solid #f0f0ee' }}>
-              {['Sub-Admin', 'Owners', 'Active contacts', 'Replies', 'Meetings', 'Bounced', 'Reply rate'].map(h => (
+              {['Sub-Admin', 'Owners', 'In sequence', 'Replies', 'Meetings', 'Bounced', 'Reply rate'].map(h => (
                 <th key={h} style={{ padding: '9px 14px', textAlign: 'left', fontSize: 11, color: '#999', fontWeight: 500 }}>{h}</th>
               ))}
             </tr>

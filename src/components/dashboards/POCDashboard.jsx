@@ -64,7 +64,7 @@ export default function POCDashboard() {
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4,1fr)', gap: 12, marginBottom: 20 }}>
         {[
-          { label: 'Active contacts', value: teamStats.contacts },
+          { label: 'In sequence', value: teamStats.contacts },
           { label: 'Replies', value: teamStats.replies, color: '#059669' },
           { label: 'Meetings booked', value: teamStats.meetings, color: '#7c3aed' },
           { label: 'Bounced (excluded)', value: teamStats.bounced, color: '#dc2626' },
@@ -82,7 +82,7 @@ export default function POCDashboard() {
         <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
           <thead>
             <tr style={{ borderBottom: '0.5px solid #f0f0ee' }}>
-              {['Owner', 'Region', 'Active contacts', 'Replies', 'Reply rate', 'Bounced', 'Status'].map(h => (
+              {['Owner', 'Region', 'In sequence', 'Replies', 'Reply rate', 'Bounced', 'Status'].map(h => (
                 <th key={h} style={{ padding: '9px 14px', textAlign: 'left', fontSize: 11, color: '#999', fontWeight: 500 }}>{h}</th>
               ))}
             </tr>
