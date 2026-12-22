@@ -37,11 +37,15 @@ export default function ManagerDashboard() {
       const { data: subs } = await supabase.rpc('get_subordinate_ids', { manager_user_id: user.id });
       const subIds = [user.id, ...(subs || []).map(s => s.user_id)];
       setTeamIds(subIds);
-      let tierAccountIds = null; if (tierFilter && tierFilter !== 'ALL') { const { data: tierAccRows } = await supabase.from('accounts').select('id').eq('tier', tierFilter).in('owner_id', subIds); tierAccountIds = (tierAccRows||[]).map(a=>a.id); }
+      // Tier is filtered through the account relationship, never by listing
+      // account ids in the URL. Listing them built a query string that grew
+      // with the book, and when it got too long the request failed silently,
+      // leaving the cards reading zero as if there were no activity.
+      const tierOn = (tierFilter && tierFilter !== 'ALL') ? tierFilter : null;
 
       const [{ data: hierarchy }, { data: allContacts }, { data: acts }] = await Promise.all([
         supabase.from('org_hierarchy').select('*').in('user_id', subIds),
-        (async()=>{const a=[];let o=0;for(;;){let cq=supabase.from('contacts').select('*').in('owner_id',subIds);if(tierAccountIds)cq=cq.in('account_id',tierAccountIds.length?tierAccountIds:['00000000-0000-0000-0000-000000000000']);const{data:d}=await cq.range(o,o+999);if(!d?.length)break;a.push(...d);if(d.length<1000)break;o+=1000;}return{data:a};})(),
+        (async()=>{const a=[];let o=0;for(;;){let cq=tierOn?supabase.from('contacts').select('*, accounts!inner(tier)').eq('accounts.tier',tierOn).in('owner_id',subIds):supabase.from('contacts').select('*').in('owner_id',subIds);const{data:d,error}=await cq.range(o,o+999);if(error){console.error('Manager dashboard contact fetch failed',error);break;}if(!d?.length)break;a.push(...d);if(d.length<1000)break;o+=1000;}return{data:a};})(),
         supabase.from('activity_log')
           .select('*, contacts(full_name,company), org_hierarchy!actor_id(full_name,role)')
           .in('actor_id', subIds)

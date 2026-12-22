@@ -38,8 +38,13 @@ export default function SDRDashboard() {
   const kpiRange = useMemo(() => computeRange(range, customFrom, customTo), [range, customFrom, customTo]);
 
   useEffect(() => {
-    async function load() { let tierAccountIds = null; if (tierFilter && tierFilter !== 'ALL') { const { data: tAcc } = await supabase.from('accounts').select('id').eq('tier', tierFilter).eq('owner_id', user.id); tierAccountIds = (tAcc||[]).map(a=>a.id); }
-      const { data: c } = await (async()=>{const a=[];let o=0;for(;;){let q=supabase.from('contacts').select('*').eq('owner_id',user.id);if(tierAccountIds)q=q.in('account_id',tierAccountIds.length?tierAccountIds:['00000000-0000-0000-0000-000000000000']);const{data:d}=await q.range(o,o+999);if(!d?.length)break;a.push(...d);if(d.length<1000)break;o+=1000;}return{data:a};})();
+    async function load() {
+      // Tier is filtered through the account relationship, never by listing
+      // account ids in the URL. Listing them built a query string that grew
+      // with the book, and when it got too long the request failed silently,
+      // leaving the cards reading zero as if there were no activity.
+      const tierOn = (tierFilter && tierFilter !== 'ALL') ? tierFilter : null;
+      const { data: c } = await (async()=>{const a=[];let o=0;for(;;){let q=tierOn?supabase.from('contacts').select('*, accounts!inner(tier)').eq('accounts.tier',tierOn).eq('owner_id',user.id):supabase.from('contacts').select('*').eq('owner_id',user.id);const{data:d,error}=await q.range(o,o+999);if(error){console.error('SDR dashboard contact fetch failed',error);break;}if(!d?.length)break;a.push(...d);if(d.length<1000)break;o+=1000;}return{data:a};})();
       setContacts(c || []);
       setLoading(false);
     }

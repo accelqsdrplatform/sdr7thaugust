@@ -16,10 +16,15 @@ export default function POCDashboard() {
     async function load() {
       const { data: subs } = await supabase.rpc('get_subordinate_ids', { manager_user_id: user.id });
       const subIds = [user.id, ...(subs || []).map(s => s.user_id)];
-      setTeamIds(subIds); let tierAccountIds = null; if (tierFilter && tierFilter !== 'ALL') { const { data: tAcc } = await supabase.from('accounts').select('id').eq('tier', tierFilter).in('owner_id', subIds); tierAccountIds = (tAcc||[]).map(a=>a.id); }
+      setTeamIds(subIds);
+      // Tier is filtered through the account relationship, never by listing
+      // account ids in the URL. Listing them built a query string that grew
+      // with the book, and when it got too long the request failed silently,
+      // leaving the cards reading zero as if there were no activity.
+      const tierOn = (tierFilter && tierFilter !== 'ALL') ? tierFilter : null;
 
       const { data: hierarchy } = await supabase.from('org_hierarchy').select('*').in('user_id', subIds);
-      const allContacts=[]; {let _o=0; for(;;){let cq=supabase.from('contacts').select('*').in('owner_id',subIds);if(tierAccountIds)cq=cq.in('account_id',tierAccountIds.length?tierAccountIds:['00000000-0000-0000-0000-000000000000']);const{data:_d}=await cq.range(_o,_o+999); if(!_d?.length)break; allContacts.push(..._d); if(_d.length<1000)break; _o+=1000;}}
+      const allContacts=[]; {let _o=0; for(;;){let cq=tierOn?supabase.from('contacts').select('*, accounts!inner(tier)').eq('accounts.tier',tierOn).in('owner_id',subIds):supabase.from('contacts').select('*').in('owner_id',subIds);const{data:_d,error}=await cq.range(_o,_o+999); if(error){console.error('POC dashboard contact fetch failed',error);break;} if(!_d?.length)break; allContacts.push(..._d); if(_d.length<1000)break; _o+=1000;}}
       const { data: acts } = await supabase.from('activity_log').select('*, contacts(full_name,company), org_hierarchy!actor_id(full_name)').in('actor_id', subIds).order('created_at', { ascending: false }).limit(10);
 
       const c = allContacts;
