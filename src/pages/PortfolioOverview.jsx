@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../context/AuthContext';
 import { US_STATES, COUNTRIES, WEATHER_CODES, canonicalTerritoryName } from '../constants/territoryGeo';
+import WorthReading from '../components/WorthReading';
 
 // Region news is proxied through the region-news edge function on the staging
 // Supabase project, because Google News RSS has no CORS headers for browsers.
@@ -435,6 +436,10 @@ export default function PortfolioOverview() {
           {error}
         </div>
       )}
+
+      {/* Hand-picked reading sits above the territory cards and well above the
+          automated region news lower down: curated first, algorithmic second. */}
+      <WorthReading />
 
       {loading ? (
         <div style={{ textAlign: 'center', padding: 48, color: '#aaa', fontSize: 14 }}>Loading your territories…</div>
