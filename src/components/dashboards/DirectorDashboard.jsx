@@ -16,7 +16,7 @@ import KPI from '../../pages/KPI';
 // The owner leaderboard lives on its own page in the menu.
 export default function DirectorDashboard() {
   const { user, profile } = useAuth();
-  const [stats, setStats] = useState({ total: 0, contacted: 0, replies: 0, meetings: 0, won: 0, bounced: 0 });
+  const [stats, setStats] = useState({ accounts: 0, total: 0, contacted: 0, replies: 0, meetings: 0, bounced: 0 });
   const [activity, setActivity] = useState([]);
   const [teamMembers, setTeamMembers] = useState([]);
   const [tierFilter, setTierFilter] = useState('P1');
@@ -43,12 +43,21 @@ export default function DirectorDashboard() {
         return count || 0;
       }
 
-      const [total, contacted, replies, meetings, won, bounced, yetToContact, { data: allHierarchy }, { data: acts }] = await Promise.all([
+      // Accounts in the book, counted in Postgres like every other figure on
+      // this row. Honours the same tier filter so the row stays internally
+      // consistent when P1/P2 is switched.
+      const accountsQuery = (() => {
+        let q = supabase.from('accounts').select('*', { count: 'exact', head: true });
+        if (tierAccountIds) q = q.in('id', tierAccountIds.length ? tierAccountIds : ['00000000-0000-0000-0000-000000000000']);
+        return q;
+      })();
+
+      const [accountsRes, total, contacted, replies, meetings, bounced, yetToContact, { data: allHierarchy }, { data: acts }] = await Promise.all([
+        accountsQuery,
         countContacts(q => q.eq('bounced', false)),
         countContacts(q => q.eq('bounced', false).neq('status', 'Fresh')),
         countContacts(q => q.in('status', ['replied', 'meeting', 'won'])),
         countContacts(q => q.eq('status', 'meeting')),
-        countContacts(q => q.eq('status', 'won')),
         countContacts(q => q.eq('bounced', true)),
         // Yet to Contact == Fresh with no follow-up ever scheduled (never
         // enrolled) -- same definition EmailMetricsPanel uses for its
@@ -61,7 +70,7 @@ export default function DirectorDashboard() {
           .limit(20),
       ]);
 
-      setStats({ total: total - yetToContact, contacted, replies, meetings, won, bounced });
+      setStats({ accounts: accountsRes.count || 0, total: total - yetToContact, contacted, replies, meetings, bounced });
       setActivity(acts || []);
 
       // Team view picker (Email activity panel): everyone, not just owners --
@@ -92,11 +101,11 @@ export default function DirectorDashboard() {
       {/* Headline counts */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(6,1fr)', gap: 10, marginBottom: 20 }}>
         {[
+          { label: 'Accounts added', value: stats.accounts, color: '#0891b2' },
           { label: 'Active contacts', value: stats.total },
           { label: 'Contacted', value: stats.contacted },
           { label: 'Replies', value: stats.replies, color: '#059669' },
           { label: 'Meetings', value: stats.meetings, color: '#7c3aed' },
-          { label: 'Won', value: stats.won, color: '#16a34a' },
           { label: 'Bounced', value: stats.bounced, color: '#dc2626' },
         ].map(m => (
           <div key={m.label} style={{ background: '#fff', border: '0.5px solid #e8e8e4', borderRadius: 10, padding: '12px 14px' }}>
