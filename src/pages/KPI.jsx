@@ -100,14 +100,20 @@ function TrendBadge({ cur, prev }) {
 // dashboard's top filter), KPI uses it and hides its own period buttons.
 // externalView / onViewChange: when a dashboard's shared filter bar owns My view / Team view,
 // KPI follows it and hides its own toggle.
-export default function KPI({ externalRange = null, externalView, onViewChange } = {}) {
+// externalOwnerId: when a dashboard's shared filter bar owns the person picker,
+// KPI follows it and hides its own. '' means "everyone", which is why the test
+// is against undefined rather than falsiness -- a dashboard showing all SDRs
+// must still suppress the local dropdown. Embedded in a dashboard, KPI owns no
+// filters of its own: there is one filter bar per page and this is not it.
+export default function KPI({ externalRange = null, externalView, onViewChange, externalOwnerId } = {}) {
   const { user, profile } = useAuth();
   const isAdmin = profile?.role === 'admin';
   const [period, setPeriod] = useState('week');
   const [customFrom, setCustomFrom] = useState(isoDate(new Date()));
   const [customTo, setCustomTo] = useState(isoDate(new Date()));
   const [owners, setOwners] = useState([]);
-  const [ownerId, setOwnerId] = useState(''); // '' = all SDRs (admin only, Team view)
+  const [localOwnerId, setLocalOwnerId] = useState(''); // '' = all SDRs (admin only, Team view)
+  const ownerId = externalOwnerId !== undefined ? externalOwnerId : localOwnerId;
   const [localView, setLocalView] = useState(isAdmin ? 'team' : 'my'); // 'my' | 'team'
   const view = externalView ?? localView;
   const setView = v => { setLocalView(v); if (onViewChange) onViewChange(v); };
@@ -149,6 +155,10 @@ export default function KPI({ externalRange = null, externalView, onViewChange }
   const prevByGroup = name => (prevRows || []).find(r => r.group_name === name) || {};
   const fmtRange = `${start.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })} – ${new Date(end.getTime() - 1).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}`;
 
+  // Does KPI still own at least one control of its own?
+  const ownsAnyFilter = externalView === undefined || !externalRange
+    || (isAdmin && view === 'team' && externalOwnerId === undefined);
+
   const inputStyle = { padding: '6px 10px', borderRadius: 8, border: '0.5px solid #e0e0dd', fontSize: 12, background: '#fff' };
   const segBtn = active => ({
     padding: '6px 12px', borderRadius: 8, fontSize: 12, cursor: 'pointer',
@@ -160,15 +170,20 @@ export default function KPI({ externalRange = null, externalView, onViewChange }
     <div style={{ padding: '24px 28px', maxWidth: 1100 }}>
       <div style={{ fontSize: 22, fontWeight: 700, color: '#111' }}>KPI</div>
       <div style={{ fontSize: 13, color: '#888', marginBottom: 18 }}>
-        {view === 'my'
+        {/* Embedded in a dashboard, the page header above already names the
+            person, and KPI's own owner list is built from a different query, so
+            repeating the name here risks showing a different (or missing) one. */}
+        {externalOwnerId !== undefined ? fmtRange : <>{view === 'my'
           ? 'Your numbers'
           : isAdmin && ownerId
             ? (owners.find(o => o.id === ownerId)?.name || 'SDR')
-            : isAdmin ? 'All SDRs' : 'Your team'} · {fmtRange}
+            : isAdmin ? 'All SDRs' : 'Your team'} · {fmtRange}</>}
       </div>
 
-      {/* Filters (hidden when the page supplies a shared range) */}
-      {/* My view / Team view always shown; period buttons hidden when the page supplies a shared range */}
+      {/* Filters. Each control disappears when the page supplies that value, and
+          the whole row disappears when the page supplies all of them -- otherwise
+          an embedded KPI leaves an empty strip where its filter bar used to be. */}
+      {ownsAnyFilter && (
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center', marginBottom: 16 }}>
         {externalView === undefined && <>
           <button onClick={() => setView('my')} style={segBtn(view === 'my')}>My view</button>
@@ -185,13 +200,14 @@ export default function KPI({ externalRange = null, externalView, onViewChange }
             <input type="date" value={customTo} min={customFrom} onChange={e => setCustomTo(e.target.value)} style={inputStyle} />
           </>
         )}
-        {isAdmin && view === 'team' && (
-          <select value={ownerId} onChange={e => setOwnerId(e.target.value)} style={{ ...inputStyle, marginLeft: 'auto' }}>
+        {isAdmin && view === 'team' && externalOwnerId === undefined && (
+          <select value={localOwnerId} onChange={e => setLocalOwnerId(e.target.value)} style={{ ...inputStyle, marginLeft: 'auto' }}>
             <option value="">All SDRs</option>
             {owners.map(o => <option key={o.id} value={o.id}>{o.name}</option>)}
           </select>
         )}
       </div>
+      )}
 
       {error &&<div style={{ fontSize: 12, color: '#b91c1c', marginBottom: 12 }}>{error}</div>}
       {rows === null && <div style={{ fontSize: 12, color: '#bbb' }}>Loading…</div>}
