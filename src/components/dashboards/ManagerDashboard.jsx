@@ -3,6 +3,7 @@ import { supabase } from '../../lib/supabase';
 import { useAuth } from '../../context/AuthContext';
 import { useNavigate } from 'react-router-dom';
 import EmailMetricsPanel from './EmailMetricsPanel';
+import AccountsByOwner from './AccountsByOwner';
 
 // Sub-admin dashboard. Same section order as the SDR and admin dashboards:
 //   1. Header
@@ -140,6 +141,13 @@ export default function ManagerDashboard() {
       )}
 
       <EmailMetricsPanel {...panelProps} section="stats" />
+
+      {/* Whose book is it, for this manager's own team only. Same tier and
+          person filters as the row above; current state, not the date range. */}
+      <AccountsByOwner
+        tier={tierFilter}
+        ownerId={filter.viewMode === 'my' ? user.id : (filter.selectedMemberId || null)}
+        teamMembers={teamMembers} />
       <EmailMetricsPanel {...panelProps} section="pipeline" />
       <EmailMetricsPanel {...panelProps} section="responses" />
       <EmailMetricsPanel {...panelProps} section="daily" />

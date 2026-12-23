@@ -3,6 +3,7 @@ import { supabase } from '../../lib/supabase';
 import { useAuth } from '../../context/AuthContext';
 import { useNavigate } from 'react-router-dom';
 import EmailMetricsPanel from './EmailMetricsPanel';
+import AccountsByOwner from './AccountsByOwner';
 
 // Replies and prospects come from response_type. They used to be read off
 // status in ('replied','meeting','won') -- statuses the contacts check
@@ -69,6 +70,10 @@ export default function POCDashboard() {
       </div>
 
       <EmailMetricsPanel ownIds={[user.id]} teamMembers={team.map(m => ({ id: m.user_id, name: m.full_name }))} showToggle defaultView="team" />
+
+      {/* Whose book is it, scoped to this sub-admin's own direct reports.
+          teamIds already carries that list, self included. */}
+      <AccountsByOwner tier={tierFilter} ownerId={null} teamMembers={teamIds.map(id => ({ id }))} />
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4,1fr)', gap: 12, marginBottom: 20 }}>
         {[
