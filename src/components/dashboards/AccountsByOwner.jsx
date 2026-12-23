@@ -49,7 +49,7 @@ export default function AccountsByOwner({ tier, ownerId, teamMembers }) {
       <div style={{ display: 'flex', alignItems: 'baseline', gap: 10, marginBottom: 10, flexWrap: 'wrap' }}>
         <div style={{ fontSize: 13, fontWeight: 600, color: '#111' }}>Accounts by owner</div>
         <div style={{ fontSize: 11, color: '#9ca3af' }}>
-          Worked means at least one contact has moved past Fresh. Current state, not the date range.
+          Touched means at least one contact on the account has moved past Fresh. Current state, not the date range.
         </div>
       </div>
 
@@ -64,8 +64,8 @@ export default function AccountsByOwner({ tier, ownerId, teamMembers }) {
                   <th style={th}>Owner</th>
                   <th style={thNum}>Accounts</th>
                   <th style={thNum}>Contacts</th>
-                  <th style={thNum}>Worked</th>
-                  <th style={thNum}>Untouched</th>
+                  <th style={thNum}>Touched accounts</th>
+                  <th style={thNum}>Untouched accounts</th>
                 </tr>
               </thead>
               <tbody>
@@ -100,7 +100,7 @@ export default function AccountsByOwner({ tier, ownerId, teamMembers }) {
             )}
             <span style={{ fontSize: 11.5, color: '#9ca3af' }}>
               {total} accounts across {rows.length} {rows.length === 1 ? 'owner' : 'owners'}
-              {totalUntouched > 0 ? ' \u00b7 ' + totalUntouched + ' never worked' : ''}
+              {totalUntouched > 0 ? ' \u00b7 ' + totalUntouched + ' never touched' : ''}
             </span>
           </div>
         </>
