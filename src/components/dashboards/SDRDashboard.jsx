@@ -3,19 +3,10 @@ import { supabase } from '../../lib/supabase';
 import { useAuth } from '../../context/AuthContext';
 import EmailMetricsPanel, { computeRange } from './EmailMetricsPanel';
 import KPI from '../../pages/KPI';
-
-function MetricCard({ label, value, sub, subColor, accent }) {
-  return (
-    <div style={{ background: '#fff', border: '0.5px solid #e8e8e4', borderRadius: 10, padding: '14px 16px' }}>
-      <div style={{ fontSize: 11, color: '#999', marginBottom: 4 }}>{label}</div>
-      <div style={{ fontSize: 22, fontWeight: 700, color: accent || '#111' }}>{value}</div>
-      {sub && <div style={{ fontSize: 11, color: subColor || '#888', marginTop: 3 }}>{sub}</div>}
-    </div>
-  );
-}
+import BookSummary from './BookSummary';
 
 // SDR dashboard. Order, top to bottom, each in its own section:
-//   1. Headline cards (contacts / contacted / untouched / responded)
+//   1. Headline cards (shared BookSummary)
 //   2. Date filter (one filter drives every section below)
 //   3. Email activity stats
 //   4. KPI
@@ -51,14 +42,6 @@ export default function SDRDashboard() {
     load();
   }, [user.id, tierFilter]);
 
-  const total = contacts.length;
-  const bounced = contacts.filter(c => c.bounced).length;
-  const contacted = contacts.filter(c => c.last_contacted).length;
-  // Untouched: never emailed and not bounced (bounced contacts are excluded).
-  const untouched = contacts.filter(c => !c.bounced && !c.last_contacted).length;
-  const responded = contacts.filter(c => c.response_type && !c.bounced).length;
-  const pct = (n, d) => (d ? `${(n / d * 100).toFixed(0)}%` : '—');
-
   const panelProps = { ownIds: [user.id], teamMembers: [], defaultView: 'my', controlled: filter };
 
   return (
@@ -76,17 +59,10 @@ export default function SDRDashboard() {
           <select value={tierFilter} onChange={e => setTierFilter(e.target.value)} title="Account tier" style={{ padding: '6px 14px', borderRadius: 20, border: '1.5px solid #e0e0e0', fontSize: 12, fontWeight: 600, cursor: 'pointer', background: tierFilter === 'P1' ? '#111' : tierFilter === 'P2' ? '#d97706' : '#2563eb', color: '#fff' }}><option value="P1">P1</option><option value="P2">P2</option><option value="ALL">P1+P2</option></select>
         } />
 
-      {/* Headline cards */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4,1fr)', gap: 12, marginBottom: 20 }}>
-        <MetricCard label="Total contacts" value={total}
-          sub={`${bounced} bounced`} subColor="#dc2626" />
-        <MetricCard label="Contacted" value={contacted}
-          sub={`${pct(contacted, total)} of total`} subColor="#2563eb" accent="#2563eb" />
-        <MetricCard label="Untouched" value={untouched}
-          sub="Never emailed" subColor="#888" />
-        <MetricCard label="Total responded" value={responded}
-          sub={`${pct(responded, contacted)} of contacted`} subColor="#059669" />
-      </div>
+      {/* Headline cards. Same six figures, same definitions, same component as
+          every other dashboard -- see BookSummary. */}
+      <BookSummary ownerIds={[user.id]} tier={tierFilter} showReplyRate
+        caption="Current state of your book &mdash; follows the tier filter, not the date range." />
 
       {/* Email activity stats */}
       <EmailMetricsPanel {...panelProps} section="stats" />

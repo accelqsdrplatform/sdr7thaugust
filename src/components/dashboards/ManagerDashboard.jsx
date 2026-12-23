@@ -4,6 +4,7 @@ import { useAuth } from '../../context/AuthContext';
 import { useNavigate } from 'react-router-dom';
 import EmailMetricsPanel from './EmailMetricsPanel';
 import AccountsByOwner from './AccountsByOwner';
+import BookSummary from './BookSummary';
 
 // Sub-admin dashboard. Same section order as the SDR and admin dashboards:
 //   1. Header
@@ -139,6 +140,11 @@ export default function ManagerDashboard() {
           🏆 Top performer this period: <strong>{topPerformer.name}</strong> — {topPerformer.replies} replies
         </div>
       )}
+
+      {/* State of the team's book, same six figures as every other dashboard. */}
+      <BookSummary
+        ownerIds={filter.viewMode === 'my' ? [user.id] : (filter.selectedMemberId ? [filter.selectedMemberId] : teamIds)}
+        tier={tierFilter} showReplyRate />
 
       <EmailMetricsPanel {...panelProps} section="stats" />
 

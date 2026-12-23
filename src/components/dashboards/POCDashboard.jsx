@@ -4,6 +4,7 @@ import { useAuth } from '../../context/AuthContext';
 import { useNavigate } from 'react-router-dom';
 import EmailMetricsPanel from './EmailMetricsPanel';
 import AccountsByOwner from './AccountsByOwner';
+import BookSummary from './BookSummary';
 
 // Replies and prospects come from response_type. They used to be read off
 // status in ('replied','meeting','won') -- statuses the contacts check
@@ -68,6 +69,9 @@ export default function POCDashboard() {
         <p style={{ fontSize: 13, color: '#888', margin: '3px 0 0' }}>{profile?.full_name} · {profile?.region}</p>
         <select value={tierFilter} onChange={e => setTierFilter(e.target.value)} title="Account tier" style={{ padding: '3px 10px', borderRadius: 20, border: '1.5px solid #e0e0e0', fontSize: 11, fontWeight: 600, cursor: 'pointer', background: tierFilter === 'P1' ? '#111' : tierFilter === 'P2' ? '#d97706' : '#2563eb', color: '#fff', marginTop: 8 }}><option value="P1">P1</option><option value="P2">P2</option><option value="ALL">P1+P2</option></select>
       </div>
+
+      {/* State of the team's book, same six figures as every other dashboard. */}
+      <BookSummary ownerIds={teamIds} tier={tierFilter} showReplyRate />
 
       <EmailMetricsPanel ownIds={[user.id]} teamMembers={team.map(m => ({ id: m.user_id, name: m.full_name }))} showToggle defaultView="team" />
 
