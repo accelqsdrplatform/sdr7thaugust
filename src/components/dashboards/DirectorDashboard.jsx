@@ -3,6 +3,7 @@ import { supabase } from '../../lib/supabase';
 import { useAuth } from '../../context/AuthContext';
 import EmailMetricsPanel, { computeRange } from './EmailMetricsPanel';
 import KPI from '../../pages/KPI';
+import AccountsByOwner from './AccountsByOwner';
 
 // Org overview (admin). Same section order as the SDR dashboard:
 //   1. Header
@@ -158,6 +159,15 @@ export default function DirectorDashboard() {
       </div>
 
       <EmailMetricsPanel {...panelProps} section="stats" />
+
+      {/* Whose book is it. Sits between the headline counts and KPI: the row
+          above says how big the book is, this says who holds it and whether
+          anyone is working it. Same tier and person filters, same current-state
+          basis -- the date range does not apply to it either. */}
+      <AccountsByOwner
+        tier={tierFilter}
+        ownerId={filter.viewMode === 'my' ? user.id : (filter.selectedMemberId || null)}
+        teamMembers={teamMembers} />
 
       {/* KPI, driven by the same filter bar (My view / Team view + admin SDR picker) */}
       <div style={{ marginBottom: 16 }}>
