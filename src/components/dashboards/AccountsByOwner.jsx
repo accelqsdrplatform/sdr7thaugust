@@ -63,7 +63,7 @@ export default function AccountsByOwner({ tier, ownerId, teamMembers }) {
                 <tr style={{ borderBottom: '0.5px solid #f0f0ee' }}>
                   <th style={th}>Owner</th>
                   <th style={thNum}>Accounts</th>
-                  <th style={thNum}>With contacts</th>
+                  <th style={thNum}>Contacts</th>
                   <th style={thNum}>Worked</th>
                   <th style={thNum}>Untouched</th>
                 </tr>
@@ -78,7 +78,7 @@ export default function AccountsByOwner({ tier, ownerId, teamMembers }) {
                     <tr key={r.owner_id || r.full_name} style={{ borderBottom: '0.5px solid #f5f5f3' }}>
                       <td style={{ ...td, fontWeight: 500, color: '#111' }}>{r.full_name}</td>
                       <td style={tdNum}>{r.accounts}</td>
-                      <td style={{ ...tdNum, color: '#888' }}>{r.with_contacts}</td>
+                      <td style={{ ...tdNum, color: '#888' }}>{r.contacts}</td>
                       <td style={{ ...tdNum, color: Number(r.worked) > 0 ? '#15803d' : '#9ca3af' }}>{r.worked}</td>
                       <td style={{ ...tdNum, color: none ? '#b91c1c' : '#d97706', fontWeight: none ? 600 : 400 }}>
                         {r.untouched}
