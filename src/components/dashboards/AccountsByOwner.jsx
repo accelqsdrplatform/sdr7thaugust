@@ -16,6 +16,14 @@ export default function AccountsByOwner({ tier, ownerId, teamMembers }) {
   const [rows, setRows] = useState(null);
   const [showAll, setShowAll] = useState(false);
 
+  // Key on the contents, not the array identity: callers build this list
+  // inline, so a fresh array arrives on every render and depending on it
+  // directly would refetch forever.
+  const rosterKey = JSON.stringify((teamMembers || []).map(m => m.id));
+  // An empty roster means "not loaded yet", not "the whole org" -- counting
+  // org-wide in that moment shows a sub-admin everyone else's book.
+  const pending = !ownerId && Array.isArray(teamMembers) && teamMembers.length === 0;
+
   const load = useCallback(async () => {
     setRows(null);
     // ownerId set = one person; otherwise every owner the dashboard knows about,
@@ -29,9 +37,9 @@ export default function AccountsByOwner({ tier, ownerId, teamMembers }) {
     });
     if (error) { console.error('accounts_by_owner failed', error); setRows([]); return; }
     setRows(data || []);
-  }, [tier, ownerId, teamMembers]);
+  }, [tier, ownerId, rosterKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => { if (!pending) load(); }, [load, pending]);
 
   if (rows !== null && rows.length === 0) return null;
 

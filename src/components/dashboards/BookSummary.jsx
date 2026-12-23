@@ -19,7 +19,14 @@ export default function BookSummary({ ownerIds = null, tier = null, showReplyRat
 
   const key = JSON.stringify(ownerIds);
 
-  const load = useCallback(async () => {
+  // null means "every owner" (the admin's org-wide view). An EMPTY ARRAY is a
+  // different thing: a roster the page has not finished loading. Counting
+  // org-wide in that moment showed a sub-admin the whole company's book for a
+  // beat, and because the org-wide query is the slowest it could land after
+  // the scoped one and leave the wrong number on screen for good.
+  const pending = Array.isArray(ownerIds) && ownerIds.length === 0;
+
+  const load = useCallback(async (isCurrent) => {
     const tierOn = (tier && tier !== 'ALL') ? tier : null;
     const ids = ownerIds && ownerIds.length ? ownerIds : null;
 
@@ -62,6 +69,8 @@ export default function BookSummary({ ownerIds = null, tier = null, showReplyRat
       countContacts(q => q.eq('bounced', false).eq('status', 'Fresh').is('next_followup', null)),
     ]);
 
+    // A scope change since this request went out wins: drop the stale answer.
+    if (!isCurrent()) return;
     if (accountsRes.error) console.error('BookSummary account count failed', accountsRes.error);
     setStats({
       accounts: accountsRes.error ? null : (accountsRes.count || 0),
@@ -70,7 +79,12 @@ export default function BookSummary({ ownerIds = null, tier = null, showReplyRat
     });
   }, [key, tier]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => {
+    if (pending) { setStats(null); return; }
+    let live = true;
+    load(() => live);
+    return () => { live = false; };
+  }, [load, pending]);
 
   const s = stats || {};
   const cards = [

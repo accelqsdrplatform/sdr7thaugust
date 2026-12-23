@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { supabase } from '../../lib/supabase';
 import { useAuth } from '../../context/AuthContext';
 import { useNavigate } from 'react-router-dom';
@@ -21,6 +21,23 @@ export default function POCDashboard() {
   const [teamStats, setTeamStats] = useState({ contacts: 0, emails: 0, replies: 0, prospects: 0, bounced: 0 });
   const [activity, setActivity] = useState([]);
   const [teamIds, setTeamIds] = useState([]); const [tierFilter, setTierFilter] = useState('P1');
+
+  // One shared filter for the whole page. The My view / Team view toggle used
+  // to live inside the email panel only, so flipping it left the headline row
+  // and the owner table showing the whole team regardless.
+  const [range, setRange] = useState(7);
+  const [customFrom, setCustomFrom] = useState('');
+  const [customTo, setCustomTo] = useState('');
+  const [showCustom, setShowCustom] = useState(false);
+  const [viewMode, setViewMode] = useState('team');
+  const [selectedMemberId, setSelectedMemberId] = useState('');
+  const filter = useMemo(() => ({ range, setRange, customFrom, setCustomFrom, customTo, setCustomTo, showCustom, setShowCustom, viewMode, setViewMode, selectedMemberId, setSelectedMemberId }),
+    [range, customFrom, customTo, showCustom, viewMode, selectedMemberId]);
+
+  // Who the page is about right now: just me, one picked person, or the team.
+  const scopeIds = viewMode === 'my'
+    ? [user.id]
+    : (selectedMemberId ? [selectedMemberId] : teamIds);
 
   useEffect(() => {
     async function load() {
@@ -71,13 +88,13 @@ export default function POCDashboard() {
       </div>
 
       {/* State of the team's book, same six figures as every other dashboard. */}
-      <BookSummary ownerIds={teamIds} tier={tierFilter} showReplyRate />
+      <BookSummary ownerIds={scopeIds} tier={tierFilter} showReplyRate />
 
-      <EmailMetricsPanel ownIds={[user.id]} teamMembers={team.map(m => ({ id: m.user_id, name: m.full_name }))} showToggle defaultView="team" />
+      <EmailMetricsPanel ownIds={[user.id]} teamMembers={team.map(m => ({ id: m.user_id, name: m.full_name }))} showToggle defaultView="team" controlled={filter} />
 
       {/* Whose book is it, scoped to this sub-admin's own direct reports.
           teamIds already carries that list, self included. */}
-      <AccountsByOwner tier={tierFilter} ownerId={null} teamMembers={teamIds.map(id => ({ id }))} />
+      <AccountsByOwner tier={tierFilter} ownerId={null} teamMembers={scopeIds.map(id => ({ id }))} />
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4,1fr)', gap: 12, marginBottom: 20 }}>
         {[
