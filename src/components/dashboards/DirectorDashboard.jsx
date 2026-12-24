@@ -16,6 +16,15 @@ import BookSummary from './BookSummary';
 //   7. Emails sent by day
 //   8. Live org activity
 // The owner leaderboard lives on its own page in the menu.
+// The owner table's Touched / Untouched follow this page's date range, so the
+// panel can no longer be read as "the last 7 days" while showing all time.
+function rangeLabelFor(range, customFrom, customTo) {
+  if (range === 'custom' && customFrom && customTo) return customFrom + ' to ' + customTo;
+  if (range === 'today') return 'today';
+  if (range === 'yesterday') return 'yesterday';
+  return 'last ' + (Number(range) || 7) + ' days';
+}
+
 export default function DirectorDashboard() {
   const { user, profile } = useAuth();
   const [activity, setActivity] = useState([]);
@@ -52,6 +61,9 @@ export default function DirectorDashboard() {
   }, []);
 
   const kpiRange = useMemo(() => computeRange(range, customFrom, customTo), [range, customFrom, customTo]);
+  const ownerRange = useMemo(() => computeRange(filter.range, filter.customFrom, filter.customTo),
+    [filter.range, filter.customFrom, filter.customTo]);
+
   const panelProps = { ownIds: [user.id], teamMembers, defaultView: 'team', showToggle: true, controlled: filter };
 
   return (
@@ -77,12 +89,15 @@ export default function DirectorDashboard() {
 
       {/* Whose book is it. Sits between the headline counts and KPI: the row
           above says how big the book is, this says who holds it and whether
-          anyone is working it. Same tier and person filters, same current-state
-          basis -- the date range does not apply to it either. */}
+          anyone is working it. Follows the tier, person AND date filters:
+          "touched" means worked inside the selected period. */}
       <AccountsByOwner
         tier={tierFilter}
         ownerId={filter.viewMode === 'my' ? user.id : (filter.selectedMemberId || null)}
-        teamMembers={teamMembers} />
+        teamMembers={teamMembers}
+        start={ownerRange.start.toISOString()}
+        end={ownerRange.end.toISOString()}
+        rangeLabel={rangeLabelFor(filter.range, filter.customFrom, filter.customTo)} />
 
       {/* KPI, driven by the same filter bar (My view / Team view + admin SDR picker) */}
       <div style={{ marginBottom: 16 }}>

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { supabase } from '../../lib/supabase';
 import { useAuth } from '../../context/AuthContext';
 import { useNavigate } from 'react-router-dom';
-import EmailMetricsPanel from './EmailMetricsPanel';
+import EmailMetricsPanel, { computeRange } from './EmailMetricsPanel';
 import AccountsByOwner from './AccountsByOwner';
 import BookSummary from './BookSummary';
 
@@ -13,6 +13,15 @@ import BookSummary from './BookSummary';
 // anywhere in the data model either; 'prospect' is the real qualified signal.
 const hasReply   = x => !!x.response_type;
 const isProspect = x => x.response_type === 'prospect';
+
+// The owner table's Touched / Untouched follow this page's date range, so the
+// panel can no longer be read as "the last 7 days" while showing all time.
+function rangeLabelFor(range, customFrom, customTo) {
+  if (range === 'custom' && customFrom && customTo) return customFrom + ' to ' + customTo;
+  if (range === 'today') return 'today';
+  if (range === 'yesterday') return 'yesterday';
+  return 'last ' + (Number(range) || 7) + ' days';
+}
 
 export default function POCDashboard() {
   const navigate = useNavigate();
@@ -79,6 +88,8 @@ export default function POCDashboard() {
     load();
   }, [user.id, tierFilter]);
 
+  const ownerRange = useMemo(() => computeRange(range, customFrom, customTo), [range, customFrom, customTo]);
+
   return (
     <div style={{ padding: 24 }}>
       <div style={{ marginBottom: 20 }}>
@@ -94,7 +105,9 @@ export default function POCDashboard() {
 
       {/* Whose book is it, scoped to this sub-admin's own direct reports.
           teamIds already carries that list, self included. */}
-      <AccountsByOwner tier={tierFilter} ownerId={null} teamMembers={scopeIds.map(id => ({ id }))} />
+      <AccountsByOwner tier={tierFilter} ownerId={null} teamMembers={scopeIds.map(id => ({ id }))}
+        start={ownerRange.start.toISOString()} end={ownerRange.end.toISOString()}
+        rangeLabel={rangeLabelFor(range, customFrom, customTo)} />
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4,1fr)', gap: 12, marginBottom: 20 }}>
         {[

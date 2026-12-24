@@ -12,7 +12,7 @@ import { supabase } from '../../lib/supabase';
 
 const CARD = { background: '#fff', border: '0.5px solid #e8e8e4', borderRadius: 12, padding: 16, marginBottom: 20 };
 
-export default function AccountsByOwner({ tier, ownerId, teamMembers }) {
+export default function AccountsByOwner({ tier, ownerId, teamMembers, start = null, end = null, rangeLabel = '' }) {
   const [rows, setRows] = useState(null);
   const [showAll, setShowAll] = useState(false);
 
@@ -34,10 +34,15 @@ export default function AccountsByOwner({ tier, ownerId, teamMembers }) {
     const { data, error } = await supabase.rpc('accounts_by_owner', {
       p_ids: ids,
       p_tier: tier && tier !== 'ALL' ? tier : null,
+      // Touched / Untouched follow the page's date range; accounts and
+      // contacts stay book size, since an account does not exist "in the
+      // last 7 days" and they are the denominator that makes the split read.
+      p_start: start || null,
+      p_end: end || null,
     });
     if (error) { console.error('accounts_by_owner failed', error); setRows([]); return; }
     setRows(data || []);
-  }, [tier, ownerId, rosterKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [tier, ownerId, rosterKey, start, end]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => { if (!pending) load(); }, [load, pending]);
 
@@ -57,7 +62,7 @@ export default function AccountsByOwner({ tier, ownerId, teamMembers }) {
       <div style={{ display: 'flex', alignItems: 'baseline', gap: 10, marginBottom: 10, flexWrap: 'wrap' }}>
         <div style={{ fontSize: 13, fontWeight: 600, color: '#111' }}>Accounts by owner</div>
         <div style={{ fontSize: 11, color: '#9ca3af' }}>
-          Touched means at least one contact on the account has moved past Fresh. Current state, not the date range.
+          {rangeLabel ? 'Touched means an email went out to someone at the account in the selected period (' + rangeLabel + '). Accounts and Contacts are book size.' : 'Touched means an email went out to someone at the account. Accounts and Contacts are book size.'}
         </div>
       </div>
 
