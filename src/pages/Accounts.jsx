@@ -193,6 +193,16 @@ function FilterPill({ label, active, onClick }) {
   );
 }
 
+// State is the part a rep actually works from -- it decides whose territory
+// an account sits in -- so show it wherever a location is shown, not just the
+// country. One formatter, used by both the header line and the details panel.
+function formatLocation(a) {
+  if (!a) return '';
+  const parts = [a.hq_city, a.hq_state, a.country].filter(v => v && String(v).trim());
+  if (parts.length) return parts.join(', ');
+  return (a.headquarters || '').trim();
+}
+
 export default function Accounts() {
   const { user, profile } = useAuth();
   const canViewAll = profile?.role === 'admin';
@@ -2444,7 +2454,7 @@ if (r.employee_count_range && !data.employee_count) updates.employee_count = r.e
             <div style={{ fontSize: 20, fontWeight: 700, color: '#111', letterSpacing: '-0.3px' }}>{data.name}</div>
             <div style={{ fontSize: 12, color: '#6b7280', marginTop: 3, display: 'flex', flexWrap: 'wrap', gap: 8 }}>
               {data.industry && <span>🏭 {data.industry}</span>}
-              {data.country && <span>📍 {data.country}</span>}
+              {formatLocation(data) && <span>📍 {formatLocation(data)}</span>}
               {data.revenue_millions && <span>💰 ${Number(data.revenue_millions).toLocaleString()}M</span>}
               {data.ticker && <span style={{ color: '#059669', fontWeight: 600 }}>📈 {data.ticker}</span>}
               {data.founded_year && <span>📅 Est. {data.founded_year}</span>}
@@ -2571,7 +2581,7 @@ if (r.employee_count_range && !data.employee_count) updates.employee_count = r.e
             ) : (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 12, color: '#374151' }}>
                 <div>🏭 {data.industry || <span style={{ color: '#bbb' }}>No industry</span>}</div>
-                <div>📍 {data.country || <span style={{ color: '#bbb' }}>No country</span>}</div>
+                <div>📍 {formatLocation(data) || <span style={{ color: '#bbb' }}>No location</span>}</div>
                 <div>💰 {data.revenue_millions ? `$${Number(data.revenue_millions).toLocaleString()}M` : <span style={{ color: '#bbb' }}>No revenue</span>}</div>
                 <div>👥 {data.employee_count ? (Number.isFinite(Number(data.employee_count)) ? Number(data.employee_count).toLocaleString() : data.employee_count) : <span style={{ color: '#bbb' }}>No employee count</span>}</div>
                 <div>🌐 {data.website || <span style={{ color: '#bbb' }}>No website</span>}</div>

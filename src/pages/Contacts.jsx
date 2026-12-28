@@ -1309,6 +1309,8 @@ const CONTACT_FIELDS = [
   { key: '_contact_note', label: 'Contact Note' }, { key: '_company_note', label: 'Company Note' }, { key: 'status', label: 'Status' }, { key: 'response_notes', label: 'Response Notes' }, { key: 'source', label: 'Source' }, { key: 'next_followup', label: 'Next Follow-up' }, { key: 'last_contacted', label: 'Last Contacted' },
   { key: '_industry',     label: 'Account: Industry' },
   { key: '_country',      label: 'Account: Country' },
+  { key: '_hq_state',     label: 'Account: State / Province' },
+  { key: '_hq_city',      label: 'Account: City' },
   { key: '_website',      label: 'Account: Website' },
   { key: '_revenue',      label: 'Account: Revenue ($M)' },
   { key: '_employees',    label: 'Account: Employees' },
@@ -1363,6 +1365,8 @@ const FIELD_GUESS = [
   { field: '_contact_note', keys: ['notes','note','comments','remarks','contact_note','contact_notes'] }, { field: '_company_note', keys: ['company_note','company_notes'] },
   { field: '_industry',     keys: ['industry','sector'] },
   { field: '_country',      keys: ['country','account_country','company_country'] },
+  { field: '_hq_state',     keys: ['state','hq_state','hq state','province','region','county','account_state','company_state'] },
+  { field: '_hq_city',      keys: ['city','hq_city','hq city','town','account_city','company_city'] },
   { field: '_website',      keys: ['website','company_website','url','domain'] },
   { field: '_revenue',      keys: ['revenue','revenue_millions','annual_revenue'] },
   { field: '_employees',    keys: ['employees','employee_count','company_size','headcount'] },
@@ -1825,6 +1829,8 @@ function UploadCSV({ userId, onDone }) {
         name,
         industry:            normalizeIndustry(sample._industry) || '',
         country:             sample._country || '',
+        hq_state:            sample._hq_state || '',
+        hq_city:             sample._hq_city || '',
         website:             sample._website || '',
         revenue_millions:    sample._revenue || '',
         employees:           sample._employees || '',
@@ -1892,7 +1898,7 @@ function UploadCSV({ userId, onDone }) {
     // rep chose to reconcile against an existing contact (in the duplicate
     // review step) carry _updateContactId — those become an upsert keyed on
     // id, which updates the existing row instead of creating a new one.
-    const contactRows = rows.map(({ _industry, _country, _website, _revenue, _employees, _tier, _contact_note, _company_note, _dupeKey, _updateContactId, _tech, _pitchInferred, _personaInferred, ...rest }) => ({
+    const contactRows = rows.map(({ _industry, _country, _hq_state, _hq_city, _website, _revenue, _employees, _tier, _contact_note, _company_note, _dupeKey, _updateContactId, _tech, _pitchInferred, _personaInferred, ...rest }) => ({
       ...rest,
       account_id: accountMap[rest.company] || null,
       source: 'csv_import',
@@ -2012,12 +2018,12 @@ function UploadCSV({ userId, onDone }) {
         if ((companyChoice[c.name] || 'link') === 'link') {
           existingAccounts.push({ id: c.possibleMatch.id, name: c.name });
         } else {
-          toCreate.push({ name: c.name, owner_id: userId, industry: c.industry || null, country: c.country || null, website: c.website || null, revenue_millions: toNumericOrNull(c.revenue_millions), employees: c.employees || null, tier: c.tier || 'P1' });
+          toCreate.push({ name: c.name, owner_id: userId, industry: c.industry || null, country: c.country || null, hq_state: c.hq_state || null, hq_city: c.hq_city || null, website: c.website || null, revenue_millions: toNumericOrNull(c.revenue_millions), employees: c.employees || null, tier: c.tier || 'P1' });
         }
         return;
       }
       if (selectedNew.has(c.name)) {
-        toCreate.push({ name: c.name, owner_id: userId, industry: c.industry || null, country: c.country || null, website: c.website || null, revenue_millions: toNumericOrNull(c.revenue_millions), employees: c.employees || null, tier: c.tier || 'P1' });
+        toCreate.push({ name: c.name, owner_id: userId, industry: c.industry || null, country: c.country || null, hq_state: c.hq_state || null, hq_city: c.hq_city || null, website: c.website || null, revenue_millions: toNumericOrNull(c.revenue_millions), employees: c.employees || null, tier: c.tier || 'P1' });
       }
     });
 

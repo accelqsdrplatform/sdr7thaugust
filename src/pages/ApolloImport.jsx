@@ -23,7 +23,14 @@ function extractCompanyInfo(c) {
   const org = c.organization || {};
   const name = org.name || c.organization_name || '';
   const domain = normalizeDomain(org.primary_domain || org.website_url || org.domain || '');
-  return { name, domain };
+  // Apollo returns the company HQ on the organization object. Keeping it is
+  // what lets a rep see which state an account sits in; without it an
+  // Apollo-created account had no location at all.
+  const industry = org.industry || '';
+  const hq_city = org.city || org.organization_city || '';
+  const hq_state = org.state || org.organization_state || '';
+  const country = org.country || org.organization_country || '';
+  return { name, domain, industry, hq_city, hq_state, country };
 }
 
 const SENIORITY_OPTIONS = [
@@ -241,7 +248,11 @@ export default function ApolloImport() {
       if (seen.has(key)) return;
       seen.add(key);
       const matchedId = (domain && byDomain[domain]) || byName[name.toLowerCase()];
-      if (!matchedId) toCreate.push({ name, domain, website: domain ? ('https://' + domain) : '' });
+      if (!matchedId) {
+        const { industry, hq_city, hq_state, country } = extractCompanyInfo(c);
+        toCreate.push({ name, domain, website: domain ? ('https://' + domain) : '',
+          industry, hq_city, hq_state, country });
+      }
     });
 
     if (toCreate.length > 0) {
@@ -264,7 +275,11 @@ export default function ApolloImport() {
         return;
       }
       const { data: created, error } = await supabase.from('accounts').upsert(
-        toCreate.map(c => ({ name: c.name, website: c.website || null, owner_id: assignTo })),
+        toCreate.map(c => ({
+          name: c.name, website: c.website || null, owner_id: assignTo,
+          industry: c.industry || null, hq_city: c.hq_city || null,
+          hq_state: c.hq_state || null, country: c.country || null,
+        })),
         { onConflict: 'owner_id,name' }
       ).select('id, name, website');
       if (error) {
