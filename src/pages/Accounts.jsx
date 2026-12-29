@@ -203,6 +203,27 @@ function formatLocation(a) {
   return (a.headquarters || '').trim();
 }
 
+// PostgREST caps a single response at 1000 rows, and the cap is silent: the
+// request succeeds and the tail is simply missing. A rep with 50 accounts on
+// screen routinely has more contacts than that in total (one book here has
+// 1,743 across 71 accounts), so every account whose contacts fell past row
+// 1000 rendered as "0 contacts" and its detail panel said "No contacts linked
+// to this account" -- while the database held them all along. Page through
+// explicitly, ordered by id so the window is stable across requests.
+async function fetchContactsForAccounts(pageIds, restrictToOwnerId) {
+  const out = [];
+  for (let offset = 0; ; offset += 1000) {
+    let q = supabase.from('contacts').select('*')
+      .in('account_id', pageIds).order('id').range(offset, offset + 999);
+    if (restrictToOwnerId) q = q.eq('owner_id', restrictToOwnerId);
+    const { data, error } = await q;
+    if (error || !data || data.length === 0) break;
+    out.push(...data);
+    if (data.length < 1000) break;
+  }
+  return out;
+}
+
 export default function Accounts() {
   const { user, profile } = useAuth();
   const canViewAll = profile?.role === 'admin';
@@ -428,9 +449,8 @@ export default function Accounts() {
     // (used for badges, reply counts, and the detail panel).
     const pageIds = accs.map(a => a.id);
     if (pageIds.length > 0) {
-      let contactQuery = supabase.from('contacts').select('*').in('account_id', pageIds);
-      if (!viewAll || !canViewAll) contactQuery = contactQuery.eq('owner_id', user.id);
-      const { data: pageContacts } = await contactQuery;
+      const pageContacts = await fetchContactsForAccounts(
+        pageIds, (!viewAll || !canViewAll) ? user.id : null);
       const byAcct = {};
       (pageContacts || []).forEach(c => {
         if (c.account_id) { if (!byAcct[c.account_id]) byAcct[c.account_id] = []; byAcct[c.account_id].push(c); }
@@ -451,9 +471,8 @@ export default function Accounts() {
   const refreshPageContacts = useCallback(async () => {
     const pageIds = accounts.map(a => a.id);
     if (pageIds.length === 0) return;
-    let contactQuery = supabase.from('contacts').select('*').in('account_id', pageIds);
-    if (!viewAll || !canViewAll) contactQuery = contactQuery.eq('owner_id', user.id);
-    const { data: pageContacts } = await contactQuery;
+    const pageContacts = await fetchContactsForAccounts(
+      pageIds, (!viewAll || !canViewAll) ? user.id : null);
     const byAcct = {};
     (pageContacts || []).forEach(c => {
       if (c.account_id) { if (!byAcct[c.account_id]) byAcct[c.account_id] = []; byAcct[c.account_id].push(c); }
@@ -555,6 +574,28 @@ export default function Accounts() {
   }, [user.id, canViewAll, viewAll, tierFilter, filterBy, acctIndustryFilter, acctNeverTouched, acctLastTouchedFrom, acctLastTouchedTo, acctFreshCountFilter, search, acctHqFilter, acctStateFilter, acctListFilter]);
 
   useEffect(() => { fetchSizeBands(); }, [fetchSizeBands]);
+
+  // Counts come from accounts_with_stats and are always current server-side,
+  // but this page only fetched on mount and on filter change. A rep importing
+  // contacts elsewhere returned to pre-import numbers and concluded the import
+  // had failed. Refetch when the tab becomes visible or the window regains focus.
+  useEffect(() => {
+    let lastRefresh = 0;
+    const refresh = () => {
+      const now = Date.now();
+      if (now - lastRefresh < 1500) return;   // one tab switch fires both events
+      lastRefresh = now;
+      fetchAll();
+      fetchSizeBands();
+    };
+    const onVisibility = () => { if (!document.hidden) refresh(); };
+    document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener('focus', refresh);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('focus', refresh);
+    };
+  }, [fetchAll, fetchSizeBands]);
 
   useEffect(() => {
     supabase.from('accounts').select('industry').not('industry', 'is', null).neq('industry', '')
